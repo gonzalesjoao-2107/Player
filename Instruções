@@ -1,0 +1,193 @@
+Moderniza.AI — Especificação para construção do MVP
+Instrução para a IA que vai construir esta aplicação: leia este documento inteiro antes de começar. Construa na ordem das Fases de entrega (seção 12). Ao fim de cada fase, rode a aplicação, verifique os critérios de aceite da fase e só então avance. Quando algo não estiver especificado, escolha a opção mais simples que funcione e registre a decisão em docs/DECISIONS.md.
+
+1. Visão do produto
+Moderniza.AI é uma plataforma web que moderniza aplicações legadas usando agentes de IA hospedados no AWS Bedrock. O usuário aponta um repositório legado e a plataforma conduz um pipeline de 3 etapas:
+
+Descoberta — entende o que o legado faz, documenta a arquitetura e extrai regras de negócio em forma de histórias de usuário (incluindo plano de migração de banco de dados).
+Construção e Testes — gera uma nova aplicação moderna a partir das histórias e a valida com testes automatizados.
+Infraestrutura e Deploy — gera Infra as Code, faz deploy na AWS, testa novamente no ambiente publicado e, se falhar, aciona um ciclo automático de correção.
+O usuário acompanha tudo por um painel, revisa os artefatos gerados e aprova a passagem entre etapas.
+
+2. Agentes de IA
+São 4 agentes especializados + 1 orquestrador (o orquestrador é código determinístico, não um LLM):
+
+Agente	Etapa	Responsabilidade	Saídas
+Agente de Descoberta	1	Analisa o repositório legado	ARQUITETURA.md e HISTORIAS.md
+Agente de Codificação	2 e 3	Cria a nova aplicação a partir das histórias; corrige falhas apontadas pelo Agente de Testes	Código-fonte da nova aplicação
+Agente de Testes	2 e 3	Gera e executa testes (local e pós-deploy); emite alertas de falha	RELATORIO_TESTES.md + resultados estruturados (JSON)
+Agente de Infra/Deploy	3	Gera IaC, executa o deploy na AWS, ajusta a IaC após correções	Código IaC + URL/outputs do ambiente
+2.1 Configuração dos agentes (obrigatório estar disponível na aplicação)
+Deve existir uma tela "Configurações > Agentes" onde cada agente pode ser editado, com persistência em banco. Campos por agente:
+
+Nome e descrição
+Modelo Bedrock (modelId ou inference profile ARN) — popular a lista via bedrock:ListFoundationModels / ListInferenceProfiles, permitindo também digitar manualmente
+Região AWS
+System prompt (editor de texto grande, com versão padrão restaurável)
+Temperature, top_p, max_tokens
+Guardrail Bedrock (ID + versão, opcional)
+Knowledge Base Bedrock (ID, opcional)
+Limite de tokens/custo por execução (para evitar gasto descontrolado)
+Ferramentas habilitadas (ex.: ler arquivos, escrever arquivos, executar comandos no sandbox, rodar testes, executar deploy)
+Botão "Testar conexão" que envia um prompt simples e mostra latência e resposta
+Configurações globais (tela "Configurações > AWS"):
+
+Credenciais via perfil AWS / role IAM (nunca armazenar access keys em texto puro; se precisar armazenar, usar AWS Secrets Manager)
+Conta e região de deploy padrão
+Número máximo de ciclos de correção (padrão: 3)
+Aprovação humana entre etapas: ligada/desligada (padrão: ligada)
+Integração técnica: usar a Bedrock Converse API (bedrock-runtime:Converse / ConverseStream) com tool use, para que todos os modelos sejam chamados de forma uniforme e as respostas possam ser transmitidas em tempo real para a interface.
+
+3. Etapa 1 — Descoberta
+Entrada: URL de repositório Git (GitHub/GitLab/Bitbucket/CodeCommit, com token opcional) ou upload de arquivo .zip.
+
+Formulário complementar (opcional, mas usado na decisão de banco): volume de transações por segundo (média e pico), quantidade de registros por tabela principal, crescimento mensal estimado, padrões de consulta (relatórios, buscas complexas, consultas por chave). O repositório normalmente não revela esses números, então o usuário deve informá-los; se não informar, o agente estima a partir do código/scripts SQL e marca a estimativa como "suposição".
+
+Processo do agente:
+
+Mapear a estrutura do repositório, linguagens, frameworks, dependências, pontos de entrada.
+Identificar módulos, fluxos de negócio, integrações externas (APIs, filas, arquivos, mainframe etc.) e banco de dados (schemas, stored procedures, triggers, queries).
+Para repositórios grandes: processar em partes (por diretório/módulo), resumir cada parte e consolidar — não tentar enviar o repositório inteiro em um único prompt.
+Saída 1 — ARQUITETURA.md:
+
+Resumo executivo do que a aplicação faz
+Stack atual e dependências
+Diagrama de arquitetura atual e diagrama da arquitetura proposta na AWS, ambos em Mermaid (renderizados na interface)
+Componentes, responsabilidades, integrações e fluxos de dados
+Riscos e pontos de atenção (código morto, acoplamento, segurança)
+Saída 2 — HISTORIAS.md:
+
+Lista de regras de negócio numeradas (RN-001, RN-002…), cada uma com referência ao arquivo/linha de origem no legado
+Épicos e histórias de usuário no formato "Como [persona], quero [ação], para [benefício]", cada uma com:
+Critérios de aceite em formato Dado / Quando / Então (servirão de base para os testes da Etapa 2)
+Regras de negócio relacionadas (RN-xxx)
+Endpoints/telas envolvidos
+Se houver banco de dados, uma história específica de Migração de Dados contendo:
+Decisão do banco alvo (PostgreSQL via Amazon RDS/Aurora ou Amazon DynamoDB) com justificativa baseada nos critérios da seção 3.1
+Tabela De → Para: tabela/coluna de origem, tipo de origem → tabela/coluna (ou entidade/atributo/chave) de destino, tipo de destino, transformação necessária
+Para DynamoDB: modelagem de chaves de partição/ordenação, índices secundários e padrões de acesso atendidos
+Estratégia de migração (ex.: AWS DMS, carga completa + CDC), validação dos dados migrados e plano de rollback
+3.1 Critérios para escolha do banco de dados
+O agente deve avaliar e justificar, não decidir só pelo volume:
+
+Favorece PostgreSQL (RDS/Aurora)	Favorece DynamoDB
+Muitos relacionamentos e JOINs	Acesso majoritariamente por chave conhecida
+Transações envolvendo várias tabelas	Altíssimo volume de leitura/escrita e picos imprevisíveis
+Relatórios e consultas ad-hoc	Padrões de acesso estáveis e bem definidos
+Integridade referencial forte	Necessidade de escala horizontal sem gestão de servidor
+Volume moderado (até milhões/centenas de milhões de linhas)	Volume muito alto (bilhões de itens) ou latência de milissegundos constante
+Os limites numéricos usados devem ser configuráveis na tela de configurações. É permitido recomendar uma abordagem híbrida, com justificativa.
+
+Ponto de aprovação: o usuário visualiza, edita (editor Markdown na interface) e aprova os dois documentos antes da Etapa 2.
+
+4. Etapa 2 — Construção e Testes
+Agente de Codificação:
+
+Recebe HISTORIAS.md (versão aprovada) e ARQUITETURA.md.
+Gera a nova aplicação em uma stack moderna e nativa da AWS. Padrão: backend em Python (FastAPI) ou Node.js (TypeScript) em AWS Lambda + API Gateway ou containers em ECS Fargate; frontend em React quando o legado tiver interface. A stack alvo deve ser selecionável no projeto.
+Implementa todas as histórias, a camada de dados no banco escolhido e os scripts de migração do De → Para.
+Inclui README.md, docker-compose.yml para rodar localmente (com Postgres ou DynamoDB Local) e testes unitários.
+Trabalha em um sandbox isolado (container Docker), nunca na máquina host.
+Agente de Testes:
+
+Gera testes a partir dos critérios de aceite das histórias (rastreabilidade: cada teste referencia sua história).
+Executa no sandbox, com a aplicação rodando via docker-compose:
+Testes de API/contrato: todos os endpoints respondem com status e payload esperados
+Testes de CRUD: criar, ler, atualizar e excluir registros e conferir diretamente no banco
+Testes de jornada ponta a ponta (E2E): fluxos completos do usuário sem quebras (Playwright para interface; sequência de chamadas para APIs)
+Testes de regras de negócio: cada RN-xxx validada
+Validação da migração de dados: contagem de registros e amostragem de dados origem vs. destino
+Gera RELATORIO_TESTES.md + JSON com: total, aprovados, reprovados, cobertura por história e detalhes de cada falha (log, requisição, resposta).
+Ciclo de correção local: se houver falhas, o orquestrador envia ao Agente de Codificação um alerta estruturado (teste, história, erro, logs, arquivos suspeitos). Ele corrige e o Agente de Testes reexecuta. Limite de ciclos = configuração global. Ao estourar o limite, o pipeline pausa e pede intervenção humana.
+
+Ponto de aprovação: usuário vê o código (navegador de arquivos com diff), o relatório de testes e aprova antes da Etapa 3.
+
+5. Etapa 3 — Infraestrutura e Deploy
+Agente de Infra/Deploy:
+
+Analisa a nova aplicação e a arquitetura proposta e gera IaC. Padrão: AWS CDK (TypeScript); Terraform como opção selecionável.
+A IaC deve provisionar apenas o necessário: rede (VPC quando necessário), computação (Lambda/ECS), API Gateway/ALB, banco (RDS/Aurora PostgreSQL ou DynamoDB), S3/CloudFront para frontend, IAM com menor privilégio, Secrets Manager, CloudWatch (logs, métricas e alarmes).
+Antes do deploy: executar cdk synth/terraform plan, mostrar o plano de mudanças e estimativa de custo ao usuário e aguardar aprovação.
+Executar o deploy em um ambiente de homologação isolado (stack com nome identificável por projeto).
+Executar a migração de dados no ambiente provisionado.
+Testes pós-deploy (Agente de Testes): reexecuta toda a suíte da Etapa 2 apontando para a URL do ambiente publicado, mais verificações de infraestrutura (health check, logs sem erros, permissões IAM, conectividade com o banco).
+
+Ciclo de correção pós-deploy:
+
+Falha no teste pós-deploy
+  → Alerta ao Agente de Codificação (com logs do CloudWatch e detalhes da falha)
+  → Agente de Codificação corrige a aplicação (e roda testes locais)
+  → Agente de Infra/Deploy ajusta a IaC se necessário e faz re-deploy
+  → Agente de Testes reexecuta a suíte pós-deploy
+  → repetir até passar ou atingir o limite de ciclos → pausa para intervenção humana
+Se a falha for de infraestrutura (ex.: permissão IAM, timeout de rede), o alerta vai direto ao Agente de Infra/Deploy, sem passar pelo de Codificação.
+
+Saída final: URL da aplicação, outputs da stack, relatório final de testes, código da aplicação + IaC disponíveis para download (.zip) e opção de push para um novo repositório Git.
+
+Deve existir um botão "Destruir ambiente" (cdk destroy/terraform destroy) para evitar custos.
+
+6. Orquestração e estados
+Implementar o pipeline como uma máquina de estados persistida em banco (cada transição registrada):
+
+CRIADO → DESCOBRINDO → AGUARDANDO_APROVACAO_1 → CODIFICANDO ⇄ TESTANDO_LOCAL → AGUARDANDO_APROVACAO_2 → GERANDO_IAC → AGUARDANDO_APROVACAO_DEPLOY → DEPLOYANDO → TESTANDO_DEPLOY ⇄ CORRIGINDO → CONCLUIDO
+
+Estados de exceção: PAUSADO_INTERVENCAO_HUMANA, FALHOU, CANCELADO.
+
+Requisitos:
+
+Execuções longas rodam em background (fila de tarefas), nunca na requisição HTTP.
+O pipeline pode ser retomado a partir do último estado após reinício do servidor.
+Cada etapa pode ser reexecutada individualmente.
+No MVP, a fila pode ser local (ex.: Celery/RQ com Redis ou BullMQ). Deixar a orquestração isolada em um módulo para futura migração para AWS Step Functions.
+7. Interface (telas do MVP)
+Dashboard — lista de projetos com status, etapa atual, custo de tokens acumulado.
+Novo projeto — nome, repositório (URL + token ou .zip), formulário de volumetria, stack alvo, ferramenta de IaC.
+Detalhe do projeto — linha do tempo das 3 etapas com status; log em tempo real de cada agente (streaming via WebSocket/SSE); visualizador de artefatos (Markdown renderizado + diagramas Mermaid); editor para ajustes; botões de aprovar/rejeitar com comentário; navegador de arquivos do código gerado; relatório de testes; histórico de ciclos de correção.
+Configurações > Agentes — conforme seção 2.1.
+Configurações > AWS — conforme seção 2.1.
+Idioma da interface: português (Brasil). Visual limpo e profissional, com a marca "Moderniza.AI".
+
+8. Stack sugerida para a própria plataforma
+Frontend: Next.js (React + TypeScript) + Tailwind + biblioteca de componentes (ex.: shadcn/ui); Mermaid para diagramas; Monaco Editor para código.
+Backend: Python + FastAPI, boto3 para Bedrock e AWS.
+Banco da plataforma: PostgreSQL (projetos, configurações de agentes, estados, execuções, logs, consumo de tokens).
+Armazenamento de artefatos: sistema de arquivos local no MVP, com interface abstrata para trocar por S3.
+Fila: Redis + Celery (ou RQ).
+Sandbox: Docker (um container por execução de agente, com limites de CPU/memória/tempo e rede restrita).
+Toda a plataforma deve subir com docker compose up.
+9. Modelo de dados mínimo
+projects (id, nome, repo_url, stack_alvo, iac_tool, volumetria JSON, status, criado_em)
+agent_configs (id, tipo_agente, model_id, regiao, system_prompt, temperature, top_p, max_tokens, guardrail_id, kb_id, limite_tokens, ferramentas JSON, atualizado_em)
+pipeline_runs (id, project_id, etapa, estado, ciclo_correcao, iniciado_em, finalizado_em)
+agent_executions (id, run_id, agente, prompt_resumo, tokens_entrada, tokens_saida, custo_estimado, status, logs)
+artifacts (id, project_id, tipo, versao, caminho, aprovado, aprovado_por, comentario)
+test_results (id, run_id, ambiente local|deploy, historia_ref, nome_teste, status, detalhes JSON)
+alerts (id, run_id, origem, destino_agente, tipo_falha, payload JSON, resolvido)
+settings (chave, valor)
+10. Segurança e custos
+Nunca expor ou commitar credenciais; tokens de repositório criptografados.
+Agentes só executam comandos dentro do sandbox, com lista de comandos permitida.
+Deploy somente após aprovação explícita do usuário (mesmo com aprovações automáticas ligadas, o deploy exige confirmação, a menos que o usuário desative explicitamente).
+IAM da IaC gerada com menor privilégio; recursos com tags Project=ModernizaAI e ProjectId=<id>.
+Registrar consumo de tokens e custo estimado por agente e por projeto; interromper ao atingir o limite configurado.
+11. Fora do escopo do MVP
+Multiusuário com perfis/permissões avançadas (MVP: um usuário admin com login simples)
+Deploy em produção (somente homologação)
+Multi-cloud
+Faturamento/cobrança
+12. Fases de entrega (construa nesta ordem)
+Fundação: estrutura do projeto, docker-compose, banco, autenticação simples, telas de Configurações (Agentes e AWS) com CRUD e botão "Testar conexão" com o Bedrock funcionando.
+Orquestrador: máquina de estados, fila de tarefas, streaming de logs para a interface, criação de projeto e dashboard.
+Etapa 1: ingestão do repositório + Agente de Descoberta gerando ARQUITETURA.md e HISTORIAS.md, visualização, edição e aprovação.
+Etapa 2: sandbox Docker, Agente de Codificação, Agente de Testes, ciclo de correção local.
+Etapa 3: Agente de Infra/Deploy (synth/plan → aprovação → deploy), testes pós-deploy, ciclo de correção com re-deploy, destruir ambiente.
+Acabamento: download do resultado, push para Git, painel de custos, tratamento de erros.
+13. Critérios de aceite do MVP
+Consigo configurar e testar cada agente (modelo, região, prompt, parâmetros) pela interface.
+Ao informar um repositório legado de exemplo (ex.: uma aplicação CRUD em Java/PHP/.NET com banco relacional), a Etapa 1 gera os dois documentos, com diagramas Mermaid renderizados, regras de negócio rastreáveis e a tabela De → Para do banco com justificativa da escolha.
+A Etapa 2 gera uma aplicação que roda localmente e cujo relatório de testes mostra API, CRUD, jornadas E2E e regras de negócio validados.
+Uma falha proposital é detectada pelo Agente de Testes, corrigida automaticamente pelo Agente de Codificação e o teste passa no ciclo seguinte.
+A Etapa 3 mostra o plano da IaC, faz o deploy na AWS após aprovação, reexecuta os testes contra a URL publicada e aciona o ciclo de correção + re-deploy quando há falha.
+O limite de ciclos é respeitado e o pipeline pausa pedindo intervenção humana ao atingi-lo.
+Todo o histórico (estados, execuções, tokens, custos, alertas) fica visível no projeto.
+Inclua um repositório legado de exemplo em samples/ para demonstrar o fluxo completo.
