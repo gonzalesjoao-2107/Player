@@ -54,6 +54,7 @@ O Tech Lead recebe uma aplicação modernizada, testada e publicada em homologa�
 - **INV-29 — Verificações automáticas do aceite:** IF alguma verificação automática do aceite não passou, THEN a plataforma shall bloquear o aceite, salvo justificativa registrada do Tech Lead.
 - **INV-30 — Checklist do Tech Lead:** A plataforma shall exigir que o Tech Lead marque todos os itens do checklist de aceite, com comentário livre opcional, antes de marcar a execução como modernizada.
 - **INV-31 — Rejeição da Descoberta:** WHEN um aprovador rejeita a Descoberta, o orquestrador shall rodar a Descoberta de novo com o comentário e o histórico anterior, sem contar nos ciclos de correção.
+- **INV-32 — Plataforma alvo do .NET:** WHERE o legado é .NET Framework, de qualquer versão, a Descoberta shall propor o .NET 10 como plataforma alvo.
 - **INV-5 — Continuação da falha:** WHEN um agente corrige uma falha, o orquestrador shall entregar a ele o histórico do agente que produziu a falha.
 - **INV-6 — Limite de ciclos:** IF os ciclos de correção atingem o limite configurado (padrão 3), THEN o orquestrador shall pausar a execução e pedir intervenção humana.
 - **INV-7 — Deploy confirmado:** A plataforma shall iniciar o deploy somente após confirmação explícita do Tech Lead.

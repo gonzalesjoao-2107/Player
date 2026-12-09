@@ -18,7 +18,7 @@ risk: medium
 
 ## Description
 
-Login dos três papéis, dupla aprovação da Descoberta, relatório de custo, aprovação do fim da Construção e Testes, confirmação de deploy e aceite com checklist (AD-4, AD-11). Escopo e requisitos de origem: E03 no Epic map do [PRD](../../prd-moderniza-ai/prd-moderniza-ai.md).
+Dupla aprovação da Descoberta, relatório de custo, aprovação do fim da Construção e Testes, confirmação de deploy e aceite com checklist (AD-4, AD-11). Escopo e requisitos de origem: E03 no Epic map do [PRD](../../prd-moderniza-ai/prd-moderniza-ai.md).
 
 ## Outcome
 
@@ -49,3 +49,7 @@ A Construção e Testes só inicia com as duas aprovações registradas.
 
 - prd — _bmad-output/initiative-moderniza-ai/prd-moderniza-ai/prd-moderniza-ai.md, section Epic map (E03)
 - architecture — _bmad-output/initiative-moderniza-ai/arch-spine-moderniza-ai/arch-spine-moderniza-ai.md, section Capability map
+
+## Notes
+
+- Decision: 2026-12-09, o login local com os 3 papéis é entregue pelo E01 (AD-11). Este épico usa esse login e entrega as aprovações, o aceite e o checklist.

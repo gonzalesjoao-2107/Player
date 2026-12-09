@@ -233,6 +233,8 @@ Versões abaixo vêm de memória e **não foram verificadas na web**. [ASSUMPTIO
 | Docker e Docker Compose | linha estável corrente |
 | Terraform | linha estável corrente |
 
+**Plataforma alvo das aplicações modernizadas.** Legado .NET Framework, de qualquer versão, vai para o .NET 10 (INV-32; cerca de 80% dos casos). Outras linguagens usam a stack alvo escolhida no projeto. Essa regra vale para o que os agentes geram, não para a stack da plataforma acima.
+
 A escolha da stack tem decisão: AD-1 (monólito modular com worker, stack da especificação), AD-2 (Celery atrás de interface) e AD-3 (Bedrock atrás de interface).
 
 ## Structural seed and operations

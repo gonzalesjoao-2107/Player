@@ -74,7 +74,7 @@ Quem julga: o Tech Lead (ver Assumptions). A faixa **Passável** vem dos seus va
 - Interface em português do Brasil e em inglês, com tema claro e escuro.
 - Telas de Configurações (Agentes, AWS e **Metas e limites**) com teste de conexão ao Bedrock. A primeira versão usa só o Bedrock como provedor de modelos.
 - Legados com banco SQL Server (cerca de 80% dos casos).
-- Modernização da plataforma da aplicação (por exemplo, .NET Framework 4.6 para .NET 10), com stack alvo selecionável.
+- Modernização da plataforma da aplicação: qualquer versão do .NET Framework (C#, cerca de 80% dos casos) vai para o .NET 10. Para outras linguagens, a stack alvo é selecionável.
 - Estratégia de banco depois da Descoberta: a partir de 2 aplicações no mesmo banco, a plataforma pergunta se mantém o banco e migra depois, ou se migra o banco e prioriza as aplicações satélites. Com o banco mantido, o MVP registra as aplicações e o banco envolvidos e usa uma feature toggle por ambiente para a migração futura.
 - Mapa de dependências honesto na Descoberta, com base em logs de acesso, no arquivo do SQL Profiler ou nas informações de acesso exportadas do Datadog, e com plano de adaptação dos outros consumidores do banco legado.
 - Dupla aprovação antes da Construção e Testes, com registro de quem, data e hora, e relatório de custo de IA quando passar de R$ 200,00.
@@ -114,6 +114,7 @@ Cada regra passa ou falha. Os valores numéricos citados são os padrões; todos
 - **INV-29 — Verificações automáticas do aceite:** IF alguma verificação automática do aceite não passou, THEN a plataforma shall bloquear o aceite, salvo justificativa registrada do Tech Lead.
 - **INV-30 — Checklist do Tech Lead:** A plataforma shall exigir que o Tech Lead marque todos os itens do checklist de aceite, com comentário livre opcional, antes de marcar a execução como modernizada.
 - **INV-31 — Rejeição da Descoberta:** WHEN um aprovador rejeita a Descoberta, o orquestrador shall rodar a Descoberta de novo com o comentário e o histórico anterior, sem contar nos ciclos de correção.
+- **INV-32 — Plataforma alvo do .NET:** WHERE o legado é .NET Framework, de qualquer versão, a Descoberta shall propor o .NET 10 como plataforma alvo.
 - **INV-5 — Continuação da falha:** WHEN um agente corrige uma falha, o orquestrador shall entregar a ele o histórico do agente que produziu a falha.
 - **INV-6 — Limite de ciclos:** IF os ciclos de correção atingem o limite configurado (padrão 3), THEN o orquestrador shall pausar a execução e pedir intervenção humana.
 - **INV-7 — Deploy confirmado:** A plataforma shall iniciar o deploy somente após confirmação explícita do Tech Lead.
@@ -207,7 +208,7 @@ flowchart LR
 Épicos confirmados pelo dono do produto. Ordem de construção: E01, E04, E02, E03, E05, E06, E07. O E04 vem logo depois do E01.
 
 ### E01: Fundação, configurações e parâmetros
-CAP-1, CAP-9. Entrega a base do projeto, as telas Configurações > Agentes, > AWS e > Metas e limites, o teste de conexão ao provedor de modelos, a troca de idioma (português e inglês) e o tema claro e escuro. Resultado verificável: um agente é testado e um limite de cobertura é alterado pela interface. Move OKR-1 a OKR-3. Precisa de: nada.
+CAP-1, CAP-9. Entrega a base do projeto, o login local com os papéis Tech Lead, Arquiteto e Gestor, as telas Configurações > Agentes, > AWS e > Metas e limites, o teste de conexão ao provedor de modelos, a troca de idioma (português e inglês) e o tema claro e escuro. Resultado verificável: um agente é testado e um limite de cobertura é alterado pela interface. Move OKR-1 a OKR-3. Precisa de: nada.
 Saved for this epic: Tech Lead e Gestor editam os parâmetros. A primeira versão usa só o Bedrock. A autenticação com Claude e ChatGPT fica para depois, e o código deve permitir essa adaptação.
 
 ### E02: Orquestrador, painel e custos
@@ -215,7 +216,7 @@ CAP-2, CAP-7. Entrega a máquina de estados, a fila, o log em tempo real, o dash
 Saved for this epic: —
 
 ### E03: Identidade e aprovações
-CAP-6. Entrega login para Tech Lead, Arquiteto e Gestor, a dupla aprovação antes da Construção e Testes com registro de quem, data e hora, o relatório de custo acima de R$ 200,00, a aprovação do Tech Lead no fim da Construção e Testes, a confirmação de deploy e o aceite final do Tech Lead, com o checklist de aceite (verificações automáticas e itens do Tech Lead). Resultado verificável: a Construção e Testes só inicia com as duas aprovações registradas. Precisa de: E02.
+CAP-6. Entrega a dupla aprovação antes da Construção e Testes com registro de quem, data e hora, o relatório de custo acima de R$ 200,00, a aprovação do Tech Lead no fim da Construção e Testes, a confirmação de deploy e o aceite final do Tech Lead, com o checklist de aceite (verificações automáticas e itens do Tech Lead). Resultado verificável: a Construção e Testes só inicia com as duas aprovações registradas. Precisa de: E02.
 Saved for this epic: o checklist de aceite tem duas partes. Verificações automáticas (INV-29): coberturas acima dos pisos, testes de contrato sem falha, aplicação respondendo em homologação com testes pós-deploy passando e custo de IA dentro do limite. Itens do Tech Lead (INV-30), todos obrigatórios: mapa de dependências completo; estratégia de banco aplicada, com a feature toggle de cada ambiente funcionando quando o banco é mantido; a aplicação nova cobre o que o legado fazia; código em repositório novo com o legado intacto; plano de adaptação dos outros consumidores do banco registrado, quando houver; segurança revista (IAM, segredos e dependências); documentação revista (README e ARQUITETURA.md atualizados). O Tech Lead pode dar o aceite final mesmo tendo aprovado a arquitetura. O Gestor também pode aprovar na dupla aprovação, e a aprovação dele consta no registro.
 
 ### E04: Descoberta
@@ -261,6 +262,6 @@ Decisão de ordem: o **E04** vem logo depois do E01 e antes de E02 e E03, porque
 | Problem and users | O custo e o prazo atuais da modernização manual não foram informados. |
 | OKRs | O Tech Lead é quem julga as metas. |
 | Scope and non-goals | O que traria cada item de "Depois" para dentro do escopo (perfis, produção, multi-cloud) é suposição do PM. |
-| Scope and non-goals (plataforma) | ".NET 10" é o exemplo citado; a plataforma alvo de cada aplicação depende da stack escolhida. |
+| Scope and non-goals (plataforma) | Para legados que não são .NET Framework, a plataforma alvo depende da stack escolhida pelo Tech Lead. |
 | Invariants (INV-28) | A aprovação do Gestor vale na dupla aprovação da Descoberta. O aceite final, a aprovação da Construção e Testes e a confirmação de deploy continuam só do Tech Lead. |
 | Epic map | A Descoberta mínima (E04) roda antes do orquestrador completo (E02). O E02 passa a conduzi-la e a retomá-la depois. |

@@ -4,7 +4,7 @@ title: "Descoberta do legado"
 parent: initiative-moderniza-ai
 covers: ["CAP-3", "CAP-10"]
 okrs: ["OKR-1", "OKR-4"]
-invariants: ["INV-9", "INV-13", "INV-14", "INV-21", "INV-22", "INV-23", "INV-27", "INV-31"]
+invariants: ["INV-9", "INV-13", "INV-14", "INV-21", "INV-22", "INV-23", "INV-27", "INV-31", "INV-32"]
 sources:
   - _bmad-output/initiative-moderniza-ai/prd-moderniza-ai/prd-moderniza-ai.md
 companions:
@@ -41,6 +41,7 @@ O Tech Lead e o Arquiteto aprovam, com base em documentos gerados a partir de um
 - **INV-23 — Registro dos bancos mantidos:** WHERE a estratégia mantém o banco legado, a plataforma shall registrar cada aplicação envolvida e o banco que ela usa.
 - **INV-27 — Evidências de uso:** WHERE o Tech Lead envia a exportação de logs de acesso, do SQL Profiler ou do Datadog, a Descoberta shall usá-la para identificar quem consome a API e o banco.
 - **INV-31 — Rejeição da Descoberta:** WHEN um aprovador rejeita a Descoberta, o orquestrador shall rodar a Descoberta de novo com o comentário e o histórico anterior, sem contar nos ciclos de correção.
+- **INV-32 — Plataforma alvo do .NET:** WHERE o legado é .NET Framework, de qualquer versão, a Descoberta shall propor o .NET 10 como plataforma alvo.
 
 ## Requirements
 
@@ -49,7 +50,10 @@ O Tech Lead e o Arquiteto aprovam, com base em documentos gerados a partir de um
 - **E04-REQ-03 — Arquitetura:** WHEN a ingestão termina, o Agente de Descoberta shall gerar ARQUITETURA.md com stack atual, módulos, integrações, regras RN-xxx e arquitetura alvo.
 - **E04-REQ-04 — Histórias:** O Agente de Descoberta shall gerar HISTORIAS.md com histórias numeradas, cada uma ligada às regras RN-xxx que ela cobre.
 - **E04-REQ-05 (OKR-1) — Medida das regras:** WHEN HISTORIAS.md é gerado, a plataforma shall registrar o total de regras RN-xxx e quantas têm história ligada.
+- **E04-REQ-20 — Plataforma alvo do .NET:** WHERE o legado é .NET Framework, a Descoberta shall registrar o .NET 10 como plataforma alvo em ARQUITETURA.md.
 - **E04-REQ-06 — Banco alvo:** WHERE o legado tem banco, o Agente de Descoberta shall registrar o banco alvo escolhido, a justificativa e a tabela De → Para.
+- **E04-REQ-18 — Volumetria:** WHEN o Tech Lead informa a volumetria (transações por segundo, registros por tabela, crescimento e padrões de consulta), a Descoberta shall usá-la na escolha do banco alvo.
+- **E04-REQ-19 — Volumetria ausente:** IF o Tech Lead não informa a volumetria, THEN a Descoberta shall estimá-la a partir do código e marcar a estimativa como suposição.
 - **E04-REQ-07 — Versões dos artefatos:** WHEN o Tech Lead ou o Arquiteto edita um artefato, a plataforma shall guardar uma nova versão e manter a anterior.
 - **E04-REQ-08 (OKR-4) — Mapa de dependências:** O Agente de Descoberta shall listar no mapa cada integração e cada aplicação que usa o banco, marcada como confirmada ou suposição.
 - **E04-REQ-09 — Consumidores informados:** WHEN o Tech Lead informa os consumidores que conhece, a Descoberta shall incluí-los no mapa como confirmados.
@@ -65,7 +69,7 @@ O Tech Lead e o Arquiteto aprovam, com base em documentos gerados a partir de um
 
 | Story | Chunky Vertical Slice | Requirements Covered | Binding Invariants | OKRs Moved |
 | --- | --- | --- | --- | --- |
-| **S1** | O Tech Lead aponta um legado, recebe ARQUITETURA.md e HISTORIAS.md para revisar e editar, e a Descoberta roda de novo quando há rejeição com comentário | E04-REQ-01..07, E04-REQ-16 | INV-9, INV-31 | OKR-1 |
+| **S1** | O Tech Lead aponta um legado, recebe ARQUITETURA.md e HISTORIAS.md para revisar e editar, e a Descoberta roda de novo quando há rejeição com comentário | E04-REQ-01..07, E04-REQ-16, E04-REQ-18, E04-REQ-19, E04-REQ-20 | INV-9, INV-31, INV-32 | OKR-1 |
 | **S2** | O mapa de dependências mostra cada consumidor, com as evidências enviadas pelo Tech Lead | E04-REQ-08..12 | INV-13, INV-27 | OKR-4 |
 | **S3** | O Tech Lead e o Arquiteto decidem a estratégia do banco com as aplicações satélites registradas | E04-REQ-13..15 | INV-14, INV-21, INV-22, INV-23 | OKR-4 |
 
