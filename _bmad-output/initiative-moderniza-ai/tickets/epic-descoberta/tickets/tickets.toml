@@ -1,0 +1,44 @@
+# Histórias do épico Descoberta do legado, em ordem de construção.
+next_id = 4
+
+[[entry]]
+id = 1
+type = "story"
+title = "O Tech Lead recebe ARQUITETURA.md e HISTORIAS.md de um legado"
+description = "O Tech Lead aponta um repositório ou um .zip e recebe os dois documentos para visualizar e editar, com versões guardadas. Uma rejeição com comentário gera uma nova rodada da Descoberta."
+verify = "Com um legado de exemplo, a Descoberta gera os dois documentos, cada regra RN-xxx aparece ligada a uma história, uma edição cria uma versão nova sem apagar a anterior, e uma rejeição com comentário gera uma nova versão que responde ao comentário."
+covers = ["E04-REQ-01", "E04-REQ-02", "E04-REQ-03", "E04-REQ-04", "E04-REQ-05", "E04-REQ-06", "E04-REQ-07", "E04-REQ-16"]
+okrs = ["OKR-1"]
+invariants = ["INV-9", "INV-31"]
+after = ["epic-fundacao-configuracoes-parametros"]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "O mapa de dependências mostra cada consumidor com suas evidências"
+description = "O mapa marca cada integração e cada aplicação como confirmada ou suposição, usando os consumidores informados e o CSV do SQL Profiler."
+verify = "Com um CSV de exemplo, cada consumidor do CSV aparece no mapa, um arquivo fora do formato é recusado com o motivo, e nenhum dado pessoal chega ao modelo."
+covers = ["E04-REQ-08", "E04-REQ-09", "E04-REQ-10", "E04-REQ-11", "E04-REQ-12"]
+okrs = ["OKR-4"]
+invariants = ["INV-13", "INV-27"]
+after = [1]
+hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "O Tech Lead e o Arquiteto decidem a estratégia do banco"
+description = "Com 2 ou mais aplicações no mesmo banco, a plataforma pergunta se mantém o banco ou o migra, e registra a decisão e as aplicações envolvidas."
+verify = "Com 2 aplicações no mesmo banco, a escolha aparece; manter registra as duas aplicações e o banco, e migrar acrescenta ao plano a adaptação das satélites."
+covers = ["E04-REQ-13", "E04-REQ-14", "E04-REQ-15"]
+okrs = ["OKR-4"]
+invariants = ["INV-14", "INV-21", "INV-22", "INV-23"]
+after = [2]
+hitl = true
+risk = "medium"
+refine = true

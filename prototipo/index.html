@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moderniza.AI — Protótipo</title>
+  <style>
+    :root{--ink:#14203d;--muted:#5f6b85;--line:#c9d3ea;--soft:#eef2fb;--soft2:#f3f6fb;--bg:#f3f6fd;--panel:#fff;--panel2:#fbfcff;--ro:#f6f8fc;--bar:#d7def0;
+      --navy:#1a2f6b;--navybg:#1a2f6b;--blue:#2347b8;--blue-solid:#2347b8;--blue-soft:#e6ecff;--orange:#c9461a;--green:#14805a;--green-solid:#14805a;--green-soft:#e3f5ed;--amber:#94600e;--amber-soft:#fff3d6;--red:#c0392b;--red-solid:#c0392b;--red-soft:#fdeceb;--red-line:#e3b3ae;--red-txt:#9b3030;--red-txt2:#7a3b3b;
+      --note-bg:#fff8df;--note-line:#eadfae;--note-txt:#7a5d10;--gray-bg:#e9edf5;--gray-txt:#556078;--shadow:rgba(35,71,184,.12);--backdrop:rgba(15,25,50,.45);
+      --mono:"JetBrains Mono",ui-monospace,Consolas,"SF Mono",monospace;--sans:Inter,"Segoe UI",Arial,sans-serif;color-scheme:light}
+    :root[data-theme="dark"]{--ink:#e6ebf8;--muted:#9aa6c4;--line:#2d3a5e;--soft:#1b2540;--soft2:#18213a;--bg:#0d1325;--panel:#141c33;--panel2:#111830;--ro:#101730;--bar:#2a3658;
+      --navy:#a9bcff;--navybg:#2a3f87;--blue:#7d97ff;--blue-solid:#3b5bdb;--blue-soft:#1d2a57;--orange:#ff8a5c;--green:#38c391;--green-solid:#14805a;--green-soft:#12342a;--amber:#e2b155;--amber-soft:#3a2f12;--red:#ef7a6d;--red-solid:#c0392b;--red-soft:#3a1c1c;--red-line:#6b3030;--red-txt:#ff9c91;--red-txt2:#e0aaa4;
+      --note-bg:#2e2710;--note-line:#54481c;--note-txt:#e3c872;--gray-bg:#232d4a;--gray-txt:#aab5d1;--shadow:rgba(0,0,0,.4);--backdrop:rgba(0,0,0,.6);color-scheme:dark}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:var(--sans);font-size:13px;color:var(--ink);background-color:var(--bg)}
+    button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
+    .mono{font-family:var(--mono)}.sm{font-size:11px}.eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+    .muted{color:var(--muted)}.hidden{display:none!important}
+    /* topbar */
+    .topbar{background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:16px;padding:10px 24px;flex-wrap:wrap}
+    .brand{display:flex;align-items:center;gap:10px;border:0;background:none;padding:0;text-align:left}.brandmark{width:32px;height:32px;background:var(--navybg);color:#fff;display:grid;place-items:center;font-weight:800}
+    .brand b{font-size:16px;display:block}.brand .eyebrow{display:block;margin-top:1px}
+    .top-right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .btn{border:1px solid var(--line);background:var(--panel);padding:8px 12px;font-weight:650;border-radius:2px}.btn:hover{border-color:var(--blue)}
+    .btn.primary{background:var(--blue-solid);border-color:var(--blue-solid);color:#fff;font-weight:700}.btn.success{background:var(--green-solid);border-color:var(--green-solid);color:#fff;font-weight:700}.btn.danger{color:var(--red);border-color:var(--red-line);font-weight:700}
+    .btn:focus-visible,.row-btn:focus-visible,summary:focus-visible,.seg button:focus-visible,.iconbtn:focus-visible,.brand:focus-visible,.back:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+    .seg{display:inline-flex;border:1px solid var(--line)}.seg button{display:inline-flex;align-items:center;gap:6px;border:0;background:var(--panel);padding:7px 10px;font-family:var(--mono);font-size:11px;font-weight:700;color:var(--muted)}.seg button[aria-pressed="true"]{background:var(--blue-solid);color:#fff}
+    .flag{width:18px;height:13px;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+    .theme{width:34px;height:32px;padding:0;font-size:15px;line-height:1}
+    .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;border-radius:2px;white-space:nowrap}
+    .b-gray{background:var(--gray-bg);color:var(--gray-txt)}.b-blue{background:var(--blue-soft);color:var(--blue)}.b-green{background:var(--green-solid);color:#fff}.b-amber{background:var(--amber-soft);color:var(--amber)}.b-red{background:var(--red-solid);color:#fff}
+    .dot{width:7px;height:7px;background:var(--orange);display:inline-block}
+    /* page */
+    .wrap{max-width:1680px;margin:0 auto;padding:18px 24px 40px}
+    .titlebar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+    .titlebar h1{margin:2px 0 0;font-size:22px}
+    .legend{font-size:12px;color:var(--muted);max-width:640px;margin:0}
+    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+    .kpi{background:var(--panel);border:1px solid var(--line);padding:10px 14px}.kpi .v{font-size:24px;font-weight:800;margin:2px 0}.kpi small{color:var(--muted);font-size:11px}
+    .kpi.alert .v{color:var(--red)}
+    /* home list */
+    .panel{background:var(--panel);border:1px solid var(--line)}
+    .panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    .panel-head h2{margin:2px 0 0;font-size:16px}
+    .seg.filters button{padding:7px 12px}
+    .thead,.row-btn{display:grid;grid-template-columns:minmax(220px,1.7fr) 150px 150px 110px 80px 90px 100px 80px;gap:10px;align-items:center;padding:12px 16px}
+    .thead{border-bottom:1px solid var(--line);font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-top:9px;padding-bottom:9px}
+    .row-btn{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:var(--panel)}.row-btn:last-child{border-bottom:0}.row-btn:hover{background:var(--soft2)}
+    .row-btn b{display:block;font-size:13.5px}.row-btn .repo{display:block;font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .stg{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+    .bars{display:flex;gap:3px;width:60px}.bars span{height:4px;flex:1;background:var(--bar)}.bars span.on{background:var(--blue)}.bars span.ok{background:var(--green)}.bars span.bad{background:var(--red)}
+    .open{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--blue);text-align:right}
+    .mono-cell{font-family:var(--mono);font-size:11.5px}
+    .empty{color:var(--muted);text-align:center;padding:22px 8px;font-size:12px}
+    .empty.dash{border:1px dashed var(--line);margin:0}
+    /* run header */
+    .back{border:0;background:none;color:var(--blue);font-family:var(--mono);font-size:11px;font-weight:700;padding:0;margin-bottom:6px}
+    .run-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+    .run-head h1{margin:0 0 4px;font-size:22px}
+    /* board */
+    .board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px;align-items:stretch}
+    .col{background:var(--panel);border:1px solid var(--line);min-width:0;padding:12px}
+    .col.current{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}.col.bad{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+    .col .row{display:flex;justify-content:space-between;align-items:center;gap:6px}
+    .col h2 .badge{margin-left:auto}
+    .col h2{margin:0 0 6px;font-size:16px;display:flex;gap:8px;align-items:center}
+    .col h2 .ico{width:24px;height:24px;background:var(--navybg);color:#fff;display:grid;place-items:center;font-size:12px;font-family:var(--mono)}
+    .col p.d{margin:0 0 10px;color:var(--muted);font-size:12px;min-height:32px}
+    .agents{list-style:none;margin:0;padding:0;border:1px solid var(--line)}
+    .agents li{padding:7px 9px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;align-items:center}.agents li:last-child{border-bottom:0}
+    .agents b{display:block;font-family:var(--mono);font-size:11.5px;font-weight:600}.agents i{display:block;font-style:normal;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--orange);margin-top:2px}
+    .ag-st{font-family:var(--mono);font-size:9.5px;font-weight:700;white-space:nowrap;text-transform:uppercase;letter-spacing:.03em}
+    .k-green{color:var(--green)}.k-gray{color:var(--muted)}.k-amber{color:var(--amber)}.k-red{color:var(--red)}
+    .total{font-size:28px;font-weight:800;margin:6px 0 2px}
+    .fin-row{display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-top:8px}.fin-row span:first-child{color:var(--muted)}
+    .fin-bar{height:4px;background:var(--bar);margin-top:3px}.fin-bar i{display:block;height:100%;background:var(--blue)}
+    .fin-sep{border:0;border-top:1px solid var(--line);margin:12px 0 4px}
+    .fail-box{border:1px solid var(--line);padding:10px 12px;margin-top:8px}.fail-box.bad{border-color:var(--red-line);background:var(--red-soft)}
+    .fail-box b{display:block;margin-bottom:3px}.fail-box.bad b{color:var(--red-txt)}.fail-box p{margin:0 0 8px;color:var(--muted);font-size:12px}.fail-box.bad p{color:var(--red-txt2)}
+    /* details */
+    .details-area{background:var(--panel);border:1px solid var(--line)}
+    .details-head{padding:12px 16px;border-bottom:1px solid var(--line)}.details-head h2{margin:0;font-size:16px}
+    details.sec{border-bottom:1px solid var(--line)}details.sec:last-child{border-bottom:0}
+    details.sec>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer;font-weight:750}
+    details.sec>summary::-webkit-details-marker{display:none}
+    details.sec>summary .n{width:22px;height:22px;display:grid;place-items:center;background:var(--soft);font-family:var(--mono);font-size:11px;color:var(--navy)}
+    details.sec>summary .badge{margin-left:auto}
+    .sec-body{padding:0 16px 16px}
+    .grid3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr);gap:18px;align-items:start}
+    .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+    .sub{display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px;gap:8px}.sub h3{margin:0;font-size:12.5px}
+    .diagram{border:1px solid var(--line);background:var(--panel2);padding:6px}.diagram svg{width:100%;height:auto;display:block}
+    .svg-box{fill:var(--panel);stroke:var(--muted)}.svg-box.b{fill:var(--blue-soft);stroke:var(--blue)}.svg-box.g{fill:var(--green-soft);stroke:var(--green)}
+    .svg-t1{fill:var(--ink);font-weight:700;font-size:17px}.svg-t2{fill:var(--muted);font-size:13px}.svg-line{stroke:var(--muted);stroke-width:2}.svg-head{fill:var(--muted)}
+    .editable{width:100%;min-height:150px;border:1px solid var(--line);padding:8px;resize:vertical;font-family:var(--mono);font-size:11.5px;line-height:1.5;background:var(--panel)}
+    .editable[readonly],.mapping input[readonly]{background:var(--ro);color:var(--muted)}
+    .tw{overflow-x:auto}.mapping{width:100%;border-collapse:collapse;font-size:11px}.mapping th,.mapping td{border:1px solid var(--line);padding:0;text-align:left}
+    .mapping th{background:var(--soft2);padding:5px 6px;font-family:var(--mono);font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+    .mapping input{width:100%;min-width:64px;border:0;background:transparent;padding:5px 6px;font-family:var(--mono);font-size:11px}.mapping input:focus{outline:2px solid var(--blue);background:var(--panel)}
+    .comment{width:100%;min-height:54px;border:1px solid var(--line);padding:8px;margin-top:14px;background:var(--panel)}
+    .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
+    .alert{border:1px solid var(--red-line);background:var(--red-soft);padding:10px 12px;margin-bottom:12px}.alert b{color:var(--red-txt)}.alert p{margin:4px 0 8px;color:var(--red-txt2)}
+    .tests{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.tests div{border:1px solid var(--line);padding:8px 10px}.tests span{display:block;font-family:var(--mono);font-size:9.5px;text-transform:uppercase;color:var(--muted)}.tests strong{font-size:18px}
+    .box{border:1px solid var(--line);padding:10px 12px}.box p{margin:0 0 6px}
+    .url{font-family:var(--mono);background:var(--soft);padding:8px;color:var(--navy);word-break:break-all}
+    .note{font-size:11px;color:var(--note-txt);background:var(--note-bg);border:1px solid var(--note-line);padding:7px 9px;margin-top:10px}
+    .log{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}.log div{display:flex;gap:8px;padding:6px 0;font-size:12px;border-bottom:1px dashed var(--line)}.log time{font-family:var(--mono);color:var(--muted);min-width:38px}.log b{font-weight:700}
+    /* modal + toast */
+    .backdrop{position:fixed;inset:0;background:var(--backdrop);z-index:60;display:grid;place-items:center;padding:16px}
+    .modal{background:var(--panel);width:min(560px,100%);max-height:94vh;overflow:auto;border:1px solid var(--navybg)}
+    .modal-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}.modal-head h2{margin:0;font-size:17px}
+    .modal-body{padding:16px 18px}.modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+    .fg{display:grid;grid-template-columns:1fr 1fr;gap:12px}.fld{display:flex;flex-direction:column;gap:5px}.fld.full{grid-column:1/-1}
+    .fld label{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+    .fld input,.fld textarea{border:1px solid var(--line);padding:9px 10px;background:var(--panel)}.fld input:focus,.fld textarea:focus{outline:2px solid var(--blue-soft);border-color:var(--blue)}
+    .err{color:var(--red);font-size:11px;min-height:13px}
+    .iconbtn{border:0;background:none;font-size:20px;color:var(--muted)}
+    .toast{position:fixed;right:20px;bottom:20px;background:var(--navybg);color:#fff;padding:10px 14px;z-index:90;max-width:340px}
+    @media(max-width:1200px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:1fr 1fr}.grid3>:last-child{grid-column:1/-1}}
+    @media(max-width:1000px){.thead{display:none}.row-btn{grid-template-columns:1fr auto;row-gap:6px}.row-btn>.c-db,.row-btn>.c-cost,.row-btn>.c-fix,.row-btn>.c-start{display:none}.grid2,.grid3,.log{grid-template-columns:1fr}.grid3>:last-child{grid-column:auto}}
+    @media(max-width:640px){.topbar{padding:10px 14px}.wrap{padding:14px 12px 32px}.kpis{grid-template-columns:repeat(2,1fr)}.board{grid-template-columns:1fr}.fg{grid-template-columns:1fr}.tests{grid-template-columns:repeat(2,1fr)}.top-right .hide-sm{display:none}}
+  </style>
+</head>
+<body>
+<header class="topbar">
+  <button class="brand" data-act="home" aria-label="Moderniza.AI"><span class="brandmark">M</span><span><b>Moderniza.AI</b><span class="eyebrow" data-i18n="Legado → AWS · pipeline de 3 estágios"></span></span></button>
+  <div class="top-right">
+    <span class="eyebrow hide-sm"><span class="dot"></span> <span data-i18n="8 / 8 agentes prontos (simulado)"></span></span>
+    <span class="badge b-gray" data-i18n="Ambiente demo"></span>
+    <button class="btn hide-sm" data-act="reset" data-i18n="Restaurar demonstração"></button>
+    <div class="seg" role="group" aria-label="Idioma / Language"><button data-act="lang" data-id="en" id="langEn"><svg class="flag" viewBox="0 0 20 14" aria-hidden="true"><rect width="20" height="14" fill="#fff"/><rect y="0.000" width="20" height="1.077" fill="#b22234"/><rect y="2.154" width="20" height="1.077" fill="#b22234"/><rect y="4.308" width="20" height="1.077" fill="#b22234"/><rect y="6.462" width="20" height="1.077" fill="#b22234"/><rect y="8.615" width="20" height="1.077" fill="#b22234"/><rect y="10.769" width="20" height="1.077" fill="#b22234"/><rect y="12.923" width="20" height="1.077" fill="#b22234"/><rect width="8.5" height="7.54" fill="#3c3b6e"/><circle cx="1.6" cy="1.5" r=".4" fill="#fff"/><circle cx="1.6" cy="3.8" r=".4" fill="#fff"/><circle cx="1.6" cy="6.1" r=".4" fill="#fff"/><circle cx="4.25" cy="1.5" r=".4" fill="#fff"/><circle cx="4.25" cy="3.8" r=".4" fill="#fff"/><circle cx="4.25" cy="6.1" r=".4" fill="#fff"/><circle cx="6.9" cy="1.5" r=".4" fill="#fff"/><circle cx="6.9" cy="3.8" r=".4" fill="#fff"/><circle cx="6.9" cy="6.1" r=".4" fill="#fff"/></svg>EN</button><button data-act="lang" data-id="pt" id="langPt"><svg class="flag" viewBox="0 0 20 14" aria-hidden="true"><rect width="20" height="14" fill="#009b3a"/><path d="M10 1.4 18.2 7 10 12.6 1.8 7Z" fill="#fedf00"/><circle cx="10" cy="7" r="3.1" fill="#002776"/></svg>PT</button></div>
+    <button class="btn theme" data-act="theme" id="themeBtn"></button>
+    <button class="btn primary" data-act="new" data-i18n="+ Nova execução"></button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="home"></div>
+  <div id="run" class="hidden"></div>
+</main>
+<div id="modalRoot"></div>
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script>
+(() => {
+  const KEY='moderniza_ai_prototype_v4', PREFS='moderniza_ai_prefs';
+
+  /* ---------- i18n: chaves em PT, valores em EN ---------- */
+  const EN={
+    'Legado → AWS · pipeline de 3 estágios':'Legacy → AWS · 3-stage pipeline','8 / 8 agentes prontos (simulado)':'8 / 8 agents ready (simulated)','Ambiente demo':'Demo environment','Restaurar demonstração':'Reset demo','+ Nova execução':'+ New run',
+    'Histórico de execuções':'Run history','Projetos modernizados':'Modernized projects','Abra uma execução para ver como foi o processo de modernização. Tudo nesta tela é simulado.':'Open a run to see how the modernization went. Everything on this screen is simulated.',
+    'Total de execuções':'Total runs','Todas as tentativas de modernização':'All modernization attempts','Concluídas':'Completed','Deploy simulado confirmado':'Simulated deploy confirmed','Aguardando você':'Waiting on you','Aprovação ou deploy pendente':'Approval or deploy pending','Com falha':'Failed','Pipeline pausado — intervenção':'Pipeline paused — intervention needed',
+    'Todos':'All','Concluídos':'Completed','Em andamento':'In progress','Nenhuma execução neste filtro':'No runs in this filter',
+    'Projeto':'Project','Status':'Status','Estágio':'Stage','Banco alvo':'Target DB','Custo':'Cost','Correções':'Fixes','Iniciada':'Started','Abrir →':'Open →',
+    '‹ Projetos modernizados':'‹ Modernized projects',
+    'Descoberta':'Discovery','Reconstrução':'Rebuild','Deploy':'Deploy',
+    'Entende o repositório legado e extrai as regras de negócio.':'Understands the legacy repository and extracts the business rules.','Gera a aplicação modernizada e a valida antes do deploy.':'Generates the modernized application and validates it before deploy.','Provisiona a AWS com IaC, faz o deploy e retesta o endpoint.':'Provisions AWS with IaC, deploys and retests the endpoint.',
+    'Agente de Descoberta':'Discovery Agent','Agente de Arquitetura':'Architecture Agent','Agente de Histórias':'Stories Agent','Agente de Codificação':'Coding Agent','Agente de Testes':'Testing Agent','Agente de IaC':'IaC Agent','Agente de Deploy':'Deploy Agent','Agente de Testes Pós-Deploy':'Post-Deploy Testing Agent',
+    'Documentação do legado':'Legacy documentation','Diagrama de arquitetura':'Architecture diagram','Histórias de usuário + plano de migração':'User stories + migration plan','Código-fonte modernizado':'Modernized source code','Relatório de testes pré-deploy':'Pre-deploy test report','Infraestrutura como código':'Infrastructure as code','Relatório de deploy':'Deploy report','Relatório de testes pós-deploy':'Post-deploy test report',
+    'Pendente':'Pending','Falha':'Failure',
+    'Financeiro e falhas':'Finance and failures','Custo acumulado':'Accumulated cost','tokens simulados':'simulated tokens','Ciclos de correção':'Fix cycles','Estimativa mensal na AWS':'Monthly AWS estimate','R$ 240–380 (fictícia)':'R$ 240–380 (fictional)','Resumo de falhas':'Failure summary','Nenhuma falha registrada.':'No failures recorded.','falha(s) resolvida(s) por autocorreção.':'failure(s) resolved by self-healing.','Falha em Reconstrução':'Failure in Rebuild','Teste RN-002 falhou ao atualizar um registro (422).':'Test RN-002 failed when updating a record (422).','Pipeline pausado. Nada é considerado aprovado enquanto a falha estiver pendente.':'Pipeline paused. Nothing counts as passed while the failure is pending.','Limite de 3 ciclos de correção atingido':'Limit of 3 fix cycles reached',
+    'Falhou':'Failed','Concluído':'Completed','Rejeitada':'Rejected','Aguardando aprovação':'Awaiting approval','Aguardando deploy':'Awaiting deploy','Aprovada':'Approved','Em revisão':'In review','Não iniciada':'Not started',
+    'O que está sendo processado':'What is being processed','Log da execução':'Run log','Dados e ações fictícios. Nenhuma operação real em AWS, repositórios ou Bedrock.':'Fictional data and actions. No real operation on AWS, repositories or Bedrock.',
+    'Artefato rejeitado':'Artifact rejected','Arquitetura atual → proposta':'Current → proposed architecture','Demonstrativo':'Demo','Aplicação legada':'Legacy application','Monólito + banco relacional':'Monolith + relational DB','App modernizada':'Modernized app',
+    'Histórias de usuário':'User stories','Somente leitura':'Read-only','Editável':'Editable','Plano de migração De → Para':'From → To migration plan','Recomendação:':'Recommendation:','Origem':'Source','Tipo':'Type','Destino':'Target','Transformação':'Transformation',
+    'Comentário (obrigatório para rejeitar)':'Comment (required to reject)','Rejeitar':'Reject','Aprovar Descoberta':'Approve Discovery',
+    'Começa após a aprovação da Descoberta.':'Starts after Discovery is approved.','Pipeline pausado — falha demonstrativa':'Pipeline paused — demo failure','Causa fictícia: o teste RN-002 falhou ao atualizar um registro (422). Nada é considerado aprovado enquanto a falha estiver pendente.':'Fictional cause: test RN-002 failed when updating a record (422). Nothing counts as passed while the failure is pending.','Retomar correção simulada':'Resume simulated fix',
+    'Total':'Total','Aprovados':'Passed','Reprovados':'Failed','Cobertura':'Coverage','Ciclos de correção:':'Fix cycles:','Correção automática aguardando a sua revisão.':'Automatic fix awaiting your review.','Nenhuma falha pendente.':'No pending failures.','Acionar falha demonstrativa':'Trigger demo failure','Aprovar Construção e Testes':'Approve Build and Tests',
+    'Começa após a aprovação de Construção e Testes.':'Starts after Build and Tests are approved.','Plano de mudanças —':'Change plan —','Estimativa mensal: R$ 240–380 (fictícia)':'Monthly estimate: R$ 240–380 (fictional)','Deploy confirmado (simulado)':'Deploy confirmed (simulated)','SIMULAÇÃO — URL fictícia.':'SIMULATION — fictional URL.','Nenhuma aplicação ou infraestrutura real foi publicada.':'No real application or infrastructure was published.','Destruir ambiente demonstrativo':'Destroy demo environment',
+    'A implantação é exclusivamente demonstrativa: não usa credenciais, AWS ou repositórios.':'The deployment is demo-only: it uses no credentials, AWS or repositories.','Cancelar':'Cancel','Confirmar deploy demonstrativo':'Confirm demo deploy',
+    'Iniciar uma modernização':'Start a modernization','Fechar':'Close','Nome da execução *':'Run name *','Repositório legado *':'Legacy repository *','Branch':'Branch','Stack legada (opcional)':'Legacy stack (optional)','Notas do operador (opcional)':'Operator notes (optional)','Pontos de dor, módulos críticos, restrições de virada.':'Known pain points, critical modules, cutover constraints.','Iniciar pipeline (simulado)':'Start pipeline (simulated)','Informe o nome.':'Enter a name.','Informe o repositório.':'Enter the repository.','Ex.: Portal de Vendas':'e.g. Sales Portal',
+    'Confirma a criação de um ambiente fictício para':'Confirm creating a fictional environment for','Nenhuma operação real será executada na AWS.':'No real operation will run on AWS.','Confirmar simulação':'Confirm simulation',
+    'Execução criada — demonstração simulada':'Run created — simulated demo','Dados iniciais restaurados':'Initial data restored','Informe um comentário ao rejeitar':'Add a comment to reject','Descoberta rejeitada — o pipeline não avançou':'Discovery rejected — pipeline did not advance','Descoberta aprovada — avançou para Reconstrução':'Discovery approved — moved to Rebuild','Falha de teste simulada acionada':'Simulated test failure triggered','Correção simulada concluída':'Simulated fix completed','Construção aprovada — avançou para Deploy':'Build approved — moved to Deploy','Deploy cancelado — estado anterior preservado':'Deploy cancelled — previous state preserved','Deploy demonstrativo confirmado':'Demo deploy confirmed','Ambiente demonstrativo destruído':'Demo environment destroyed','Armazenamento local indisponível — a demonstração continua em memória.':'Local storage unavailable — the demo keeps running in memory.',
+    'Idioma':'Language','Alternar tema claro/escuro':'Toggle light/dark theme',
+    'Orquestrador':'Orchestrator','Você':'You','Execução iniciada':'Run started','Artefatos gerados':'Artifacts generated','Aplicação simulada criada':'Simulated application created','Deploy simulado concluído':'Simulated deploy completed','Falha detectada: RN-002':'Failure detected: RN-002','Testes pré-deploy aprovados':'Pre-deploy tests passed','Descoberta rejeitada':'Discovery rejected','Descoberta aprovada':'Discovery approved','Correção simulada aplicada; testes reexecutados':'Simulated fix applied; tests rerun','Construção e Testes aprovados':'Build and Tests approved',
+    'agora':'just now','há 12 min':'12 min ago','há 23 min':'23 min ago','há 1 h':'1 h ago','há 6 h':'6 h ago','há 1 d':'1 d ago',
+    'gerar UUID':'generate UUID','normalizar':'normalize','manter centavos':'keep cents','mapear diretamente':'map directly',
+    'RN-001 — Registrar pagamento\nRN-002 — Consultar faturas\nRN-003 — Conciliar transações':'RN-001 — Record payment\nRN-002 — Look up invoices\nRN-003 — Reconcile transactions',
+    'RN-001 — Registrar dados\nRN-002 — Consultar dados\nRN-003 — Validar regras de negócio':'RN-001 — Record data\nRN-002 — Look up data\nRN-003 — Validate business rules'
+  };
+  let prefs=loadPrefs();
+  function loadPrefs(){
+    let p={};try{p=JSON.parse(localStorage.getItem(PREFS)||'{}')||{}}catch(e){}
+    if(p.lang!=='en'&&p.lang!=='pt')p.lang='pt';
+    if(p.theme!=='dark'&&p.theme!=='light')p.theme=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
+    return p;
+  }
+  const savePrefs=()=>{try{localStorage.setItem(PREFS,JSON.stringify(prefs))}catch(e){}};
+  const t=s=>prefs.lang==='en'&&EN[s]!==undefined?EN[s]:s;
+
+  /* ---------- dados ---------- */
+  const STAGES=[
+    {n:1,name:'Descoberta',desc:'Entende o repositório legado e extrai as regras de negócio.',agents:[['Agente de Descoberta','Documentação do legado'],['Agente de Arquitetura','Diagrama de arquitetura'],['Agente de Histórias','Histórias de usuário + plano de migração']]},
+    {n:2,name:'Reconstrução',desc:'Gera a aplicação modernizada e a valida antes do deploy.',agents:[['Agente de Codificação','Código-fonte modernizado'],['Agente de Testes','Relatório de testes pré-deploy']]},
+    {n:3,name:'Deploy',desc:'Provisiona a AWS com IaC, faz o deploy e retesta o endpoint.',agents:[['Agente de IaC','Infraestrutura como código'],['Agente de Deploy','Relatório de deploy'],['Agente de Testes Pós-Deploy','Relatório de testes pós-deploy']]}
+  ];
+  const COST_KEYS=['d','r','dep'];
+  const STORIES_DEF='RN-001 — Registrar dados\nRN-002 — Consultar dados\nRN-003 — Validar regras de negócio';
+  const STORIES_FIN='RN-001 — Registrar pagamento\nRN-002 — Consultar faturas\nRN-003 — Conciliar transações';
+  const defMap=()=>[['origem.id','INTEGER','destino.id','UUID','gerar UUID'],['origem.nome','VARCHAR','destino.name','VARCHAR','mapear diretamente']];
+  function baseLog(p){
+    const l=[['10:30','Orquestrador','Execução iniciada',''],['10:31','Agente de Descoberta','Artefatos gerados','']];
+    if(p.step>=2)l.push(['10:34','Agente de Codificação','Aplicação simulada criada','']);
+    if(p.cycles>0)l.push(['10:36','Agente de Testes','Falha detectada: RN-002','']);
+    if(p.cycles>0&&!p.failure)l.push(['10:39','Agente de Codificação','Correção simulada aplicada; testes reexecutados','']);
+    if(p.step>=3)l.push(['10:40','Agente de Testes','Testes pré-deploy aprovados','']);
+    if(p.deployed)l.push(['10:48','Agente de Deploy','Deploy simulado concluído','']);
+    return l;
+  }
+  function mk(o){
+    const p=Object.assign({branch:'main',stack:'',iac:'Terraform',db:'PostgreSQL',started:'agora',costs:{d:0,r:0,dep:0},cycles:0,step:1,failure:false,deployed:false,rejection:'',storiesKey:STORIES_DEF,stories:null,mapping:defMap()},o);
+    p.log=baseLog(p);return p;
+  }
+  function seed(){
+    return {view:'home',filter:'done',activeId:'legado-financeiro',projects:[
+      mk({id:'legado-financeiro',name:'Legado Financeiro',repo:'github.com/acme/financas-legado',stack:'VB6 + Oracle 11g',started:'há 12 min',costs:{d:18.40,r:0,dep:0},storiesKey:STORIES_FIN,
+        mapping:[['pagamentos.id','BIGINT','payments.id','UUID','gerar UUID'],['clientes.nome','VARCHAR','customers.name','VARCHAR','normalizar'],['faturas.valor','DECIMAL','invoices.amount','DECIMAL','manter centavos']]}),
+      mk({id:'billing-ledger',name:'Billing Ledger',repo:'github.com/acme/legacy-billing',stack:'Java 6 + DB2',started:'há 6 h',costs:{d:14.20,r:16.90,dep:0},step:2,failure:true,cycles:1}),
+      mk({id:'catalogedge-api',name:'CatalogEdge API',repo:'github.com/acme/legacy-catalog-api',branch:'master',db:'DynamoDB',started:'há 1 d',costs:{d:15.10,r:24.60,dep:12.60},step:3}),
+      mk({id:'locadora-core',name:'Locadora Core',repo:'github.com/acme/locadora',stack:'VB6 + SQL Server',started:'há 23 min',costs:{d:17.20,r:27.30,dep:20.40},step:3,deployed:true}),
+      mk({id:'acme-claims-portal',name:'Acme Claims Portal',repo:'github.com/acme/legacy-claims-portal',stack:'Java 6 + Oracle 11g',started:'há 1 h',costs:{d:15.80,r:24.10,dep:18.30},step:3,deployed:true,cycles:1})
+    ]};
+  }
+  let memoryOnly=false;
+  let state=load();
+  function load(){
+    try{const raw=localStorage.getItem(KEY);if(raw){const s=JSON.parse(raw);if(s&&Array.isArray(s.projects))return s}}catch(e){memoryOnly=true}
+    return seed();
+  }
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){if(!memoryOnly){memoryOnly=true;toast('Armazenamento local indisponível — a demonstração continua em memória.')}}}
+
+  /* ---------- utilitários ---------- */
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function toast(key){const el=$('toast');el.textContent=t(key);el.classList.remove('hidden');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.add('hidden'),2800)}
+  const active=()=>state.projects.find(p=>p.id===state.activeId);
+  const now=()=>new Date().toLocaleTimeString(prefs.lang==='en'?'en-US':'pt-BR',{hour:'2-digit',minute:'2-digit'});
+  const log=(p,agent,msg,extra)=>p.log.push([now(),agent,msg,extra||'']);
+  const money=n=>'R$ '+(prefs.lang==='en'?n.toFixed(2):n.toFixed(2).replace('.',','));
+  const total=p=>COST_KEYS.reduce((n,k)=>n+(p.costs[k]||0),0);
+  const secOpen={};
+  const resetOpen=p=>{[1,2,3].forEach(n=>delete secOpen[p.id+':'+n])};
+
+  function status(p){
+    if(p.failure)return{t:'Falhou',k:'red'};
+    if(p.deployed)return{t:'Concluído',k:'green'};
+    if(p.step===1)return p.rejection?{t:'Rejeitada',k:'amber'}:{t:'Aguardando aprovação',k:'amber'};
+    if(p.step===2)return{t:'Aguardando aprovação',k:'amber'};
+    return{t:'Aguardando deploy',k:'blue'};
+  }
+  const badge=(label,k)=>`<span class="badge b-${k}">${esc(t(label))}</span>`;
+  function bars(p){
+    return `<span class="bars" role="img" aria-label="${esc(t('Estágio'))} ${p.deployed?3:p.step} / 3">${[1,2,3].map(n=>{
+      let c='';if(p.deployed||n<p.step)c='ok';else if(n===p.step)c=p.failure?'bad':'on';
+      return `<span class="${c}"></span>`}).join('')}</span>`;
+  }
+  function stageState(p,n){
+    if(n===1)return p.step>1?['Aprovada','green']:p.rejection?['Rejeitada','amber']:['Em revisão','amber'];
+    if(n===2){if(p.step<2)return['Não iniciada','gray'];if(p.step>2)return['Aprovada','green'];return p.failure?['Falha','red']:['Em revisão','amber']}
+    if(p.step<3)return['Não iniciada','gray'];return p.deployed?['Concluído','green']:['Aguardando deploy','blue'];
+  }
+  function agentState(p,s,i){
+    const done=['Concluído','green','✓'],pend=['Pendente','gray','○'],wait=['Aguardando você','amber','●'];
+    if(s===1)return done;
+    if(s===2){if(p.step<2)return pend;if(p.step>2)return done;if(i===0)return done;return p.failure?['Falha','red','✕']:wait}
+    if(p.step<3)return pend;
+    if(p.deployed)return done;
+    return i===0?done:i===1?wait:pend;
+  }
+
+  /* ---------- render ---------- */
+  function applyChrome(){
+    document.documentElement.lang=prefs.lang==='en'?'en':'pt-BR';
+    document.documentElement.dataset.theme=prefs.theme;
+    document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));
+    $('langEn').setAttribute('aria-pressed',prefs.lang==='en');$('langPt').setAttribute('aria-pressed',prefs.lang==='pt');
+    const tb=$('themeBtn');tb.textContent=prefs.theme==='dark'?'☀':'☾';tb.setAttribute('aria-label',t('Alternar tema claro/escuro'));tb.title=t('Alternar tema claro/escuro');
+    document.querySelector('.seg').setAttribute('aria-label',t('Idioma'));
+  }
+  function render(){
+    applyChrome();
+    if(state.view==='run'&&!active())state.view='home';
+    const run=state.view==='run';
+    $('home').classList.toggle('hidden',run);$('run').classList.toggle('hidden',!run);
+    if(run)renderRun();else renderHome();
+  }
+
+  /* --- tela inicial --- */
+  const FILTERS=[['all','Todos',()=>true],['done','Concluídos',p=>p.deployed],['progress','Em andamento',p=>!p.deployed&&!p.failure],['failed','Com falha',p=>p.failure]];
+  function renderHome(){
+    const ps=state.projects;
+    const done=ps.filter(p=>p.deployed).length,fail=ps.filter(p=>p.failure).length,wait=ps.filter(p=>!p.deployed&&!p.failure).length;
+    const f=FILTERS.find(x=>x[0]===state.filter)||FILTERS[1];
+    const rows=ps.filter(f[2]);
+    $('home').innerHTML=`<div class="titlebar"><div><span class="eyebrow">${esc(t('Histórico de execuções'))}</span><h1>${esc(t('Projetos modernizados'))}</h1></div><p class="legend">${esc(t('Abra uma execução para ver como foi o processo de modernização. Tudo nesta tela é simulado.'))}</p></div>
+      <section class="kpis">${[['Total de execuções',ps.length,'Todas as tentativas de modernização',''],['Concluídas',done,'Deploy simulado confirmado',''],['Aguardando você',wait,'Aprovação ou deploy pendente',''],['Com falha',fail,'Pipeline pausado — intervenção',fail?'alert':'']]
+        .map(k=>`<div class="kpi ${k[3]}"><div class="eyebrow">${esc(t(k[0]))}</div><div class="v">${k[1]}</div><small>${esc(t(k[2]))}</small></div>`).join('')}</section>
+      <section class="panel"><div class="panel-head"><div class="seg filters" role="group">${FILTERS.map(x=>`<button data-act="filter" data-id="${x[0]}" aria-pressed="${x[0]===f[0]}">${esc(t(x[1]))} (${ps.filter(x[2]).length})</button>`).join('')}</div><span class="eyebrow">${rows.length}/${ps.length}</span></div>
+        <div class="thead"><span>${esc(t('Projeto'))}</span><span>${esc(t('Status'))}</span><span>${esc(t('Estágio'))}</span><span>${esc(t('Banco alvo'))}</span><span>${esc(t('Custo'))}</span><span>${esc(t('Correções'))}</span><span>${esc(t('Iniciada'))}</span><span></span></div>
+        ${rows.map(homeRow).join('')||`<div class="empty">${esc(t('Nenhuma execução neste filtro'))}</div>`}</section>`;
+  }
+  function homeRow(p){
+    const s=status(p);
+    return `<button class="row-btn" data-act="open" data-id="${esc(p.id)}"><span><b>${esc(p.name)}</b><span class="repo">${esc(p.repo)}@${esc(p.branch)}${p.stack?' · '+esc(p.stack):''}</span></span>
+      <span>${badge(s.t,s.k)}</span><span class="stg">${bars(p)} ${p.deployed?3:p.step}/3</span><span class="mono-cell c-db">${esc(p.db)}</span><span class="mono-cell c-cost">${money(total(p))}</span><span class="mono-cell c-fix">${p.cycles}/3</span><span class="mono-cell muted c-start">${esc(t(p.started))}</span><span class="open">${esc(t('Abrir →'))}</span></button>`;
+  }
+
+  /* --- tela da execução --- */
+  function renderRun(){
+    const p=active(),s=status(p);
+    $('run').innerHTML=`<button class="back" data-act="home">${esc(t('‹ Projetos modernizados'))}</button>
+      <div class="run-head"><div><h1>${esc(p.name)}</h1><div class="mono sm muted">${esc(p.repo)}@${esc(p.branch)}${p.stack?' · '+esc(p.stack):''} · IaC: ${esc(p.iac)} · ${esc(p.db)}</div></div>${badge(s.t,s.k)}</div>
+      <section class="board">${STAGES.map(st=>stageCol(p,st)).join('')}${finCol(p)}</section>
+      <section class="details-area"><div class="details-head"><h2>${esc(t('O que está sendo processado'))}</h2></div>
+        ${sec(p,1)}${sec(p,2)}${sec(p,3)}${logSec(p)}</section>
+      <div class="note">${esc(t('Dados e ações fictícios. Nenhuma operação real em AWS, repositórios ou Bedrock.'))}</div>`;
+  }
+  function stageCol(p,st){
+    const ss=stageState(p,st.n);
+    const cls=p.failure&&st.n===2?'bad':(!p.deployed&&p.step===st.n)?'current':'';
+    return `<div class="col ${cls}"><h2><span class="ico">${st.n}</span>${esc(t(st.name))}${badge(ss[0],ss[1])}</h2><p class="d">${esc(t(st.desc))}</p>
+      <ul class="agents">${st.agents.map((a,i)=>{const as=agentState(p,st.n,i);return `<li><span><b>${esc(t(a[0]))}</b><i>${esc(t(a[1]))}</i></span><span class="ag-st k-${as[1]}">${as[2]} ${esc(t(as[0]))}</span></li>`}).join('')}</ul></div>`;
+  }
+  function finCol(p){
+    const tot=total(p);
+    const names=[['d','Descoberta'],['r','Reconstrução'],['dep','Deploy']];
+    return `<div class="col ${p.failure?'bad':''}"><h2>${esc(t('Financeiro e falhas'))}</h2>
+      <div class="total">${money(tot)}</div><div class="muted sm">${esc(t('Custo acumulado'))} · ${esc(t('tokens simulados'))}</div>
+      ${names.map(([k,n])=>`<div class="fin-row"><span>${esc(t(n))}</span><span class="mono-cell">${money(p.costs[k]||0)}</span></div><div class="fin-bar"><i style="width:${tot?Math.round((p.costs[k]||0)/tot*100):0}%"></i></div>`).join('')}
+      <hr class="fin-sep">
+      <div class="fin-row"><span>${esc(t('Ciclos de correção'))}</span><span class="mono-cell">${p.cycles} / 3</span></div>
+      ${p.step>=3?`<div class="fin-row"><span>${esc(t('Estimativa mensal na AWS'))}</span><span class="mono-cell">${esc(t('R$ 240–380 (fictícia)'))}</span></div>`:''}
+      <div class="sub" style="margin-top:14px"><h3>${esc(t('Resumo de falhas'))}</h3></div>
+      ${p.failure?`<div class="fail-box bad"><b>${esc(t('Falha em Reconstrução'))}</b><p>${esc(t('Teste RN-002 falhou ao atualizar um registro (422).'))} ${esc(t('Pipeline pausado. Nada é considerado aprovado enquanto a falha estiver pendente.'))}</p><button class="btn primary" data-act="resume">${esc(t('Retomar correção simulada'))}</button></div>`
+      :`<div class="fail-box"><p style="margin:0">${p.cycles>0?`${p.cycles} ${esc(t('falha(s) resolvida(s) por autocorreção.'))}`:esc(t('Nenhuma falha registrada.'))}</p></div>`}</div>`;
+  }
+  function sec(p,n){
+    const st=stageState(p,n);
+    const dflt=p.deployed?true:p.step===n;
+    const open=secOpen[p.id+':'+n]??dflt;
+    const body=n===1?discovery(p):n===2?build(p):deploy(p);
+    return `<details class="sec" data-sec="${p.id}:${n}" ${open?'open':''}><summary><span class="n">${n}</span>${esc(t(STAGES[n-1].name))}${badge(st[0],st[1])}</summary><div class="sec-body">${body}</div></details>`;
+  }
+  function logSec(p){
+    const open=secOpen[p.id+':log']??false;
+    return `<details class="sec" data-sec="${p.id}:log" ${open?'open':''}><summary><span class="n">≡</span>${esc(t('Log da execução'))}<span class="badge b-gray">${p.log.length}</span></summary><div class="sec-body"><div class="log">${p.log.map(l=>`<div><time>${esc(l[0])}</time><span><b>${esc(t(l[1]))}</b> — ${esc(t(l[2]))}${l[3]?': '+esc(l[3]):''}</span></div>`).join('')}</div></div></details>`;
+  }
+  function discovery(p){
+    const ro=p.step>1?'readonly':'';
+    const stories=p.stories!==null?p.stories:t(p.storiesKey);
+    return `${p.rejection?`<div class="alert"><b>${esc(t('Artefato rejeitado'))}</b><p>${esc(p.rejection)}</p></div>`:''}
+      <div class="grid3"><div><div class="sub"><h3>${esc(t('Arquitetura atual → proposta'))}</h3>${badge('Demonstrativo','blue')}</div>
+      <div class="diagram"><svg viewBox="0 0 800 400" role="img" aria-label="${esc(t('Arquitetura atual → proposta'))}"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="4" refY="8" orient="auto"><path class="svg-head" d="M0,0 L8,0 L4,8 Z"/></marker></defs>
+        <rect class="svg-box" x="150" y="10" width="500" height="95"/><text class="svg-t1" x="400" y="54" text-anchor="middle">${esc(t('Aplicação legada'))}</text><text class="svg-t2" x="400" y="80" text-anchor="middle">${esc(t('Monólito + banco relacional'))}</text>
+        <rect class="svg-box b" x="150" y="150" width="500" height="95"/><text class="svg-t1" x="400" y="194" text-anchor="middle">${esc(t('App modernizada'))}</text><text class="svg-t2" x="400" y="220" text-anchor="middle">API FastAPI / React</text>
+        <rect class="svg-box g" x="150" y="290" width="500" height="95"/><text class="svg-t1" x="400" y="334" text-anchor="middle">${esc(p.db)}</text><text class="svg-t2" x="400" y="360" text-anchor="middle">${p.db==='DynamoDB'?'Amazon DynamoDB':'Amazon Aurora'}</text>
+        <path class="svg-line" d="M400 105V142" marker-end="url(#arrow)"/><path class="svg-line" d="M400 245V282" marker-end="url(#arrow)"/></svg></div></div>
+      <div><div class="sub"><h3>${esc(t('Histórias de usuário'))}</h3>${badge(p.step>1?'Somente leitura':'Editável','gray')}</div>
+      <textarea class="editable" id="storiesEditor" ${ro} aria-label="${esc(t('Histórias de usuário'))}">${esc(stories)}</textarea></div>
+      <div><div class="sub"><h3>${esc(t('Plano de migração De → Para'))}</h3><span class="badge b-green">${esc(t('Recomendação:'))} ${esc(p.db)}</span></div>
+      <div class="tw"><table class="mapping"><thead><tr>${['Origem','Tipo','Destino','Tipo','Transformação'].map(h=>`<th>${esc(t(h))}</th>`).join('')}</tr></thead><tbody>${p.mapping.map((r,i)=>`<tr>${r.map((v,j)=>`<td><input data-row="${i}" data-col="${j}" value="${esc(t(v))}" ${ro}></td>`).join('')}</tr>`).join('')}</tbody></table></div></div></div>
+      ${p.step===1?`<textarea class="comment" id="comment" placeholder="${esc(t('Comentário (obrigatório para rejeitar)'))}" aria-label="${esc(t('Comentário (obrigatório para rejeitar)'))}"></textarea>
+      <div class="actions"><button class="btn danger" data-act="reject">${esc(t('Rejeitar'))}</button><button class="btn success" data-act="approve1">${esc(t('Aprovar Descoberta'))}</button></div>`:''}`;
+  }
+  function build(p){
+    if(p.step<2)return `<div class="empty dash">${esc(t('Começa após a aprovação da Descoberta.'))}</div>`;
+    return `${p.failure?`<div class="alert"><b>${esc(t('Pipeline pausado — falha demonstrativa'))}</b><p>${esc(t('Causa fictícia: o teste RN-002 falhou ao atualizar um registro (422). Nada é considerado aprovado enquanto a falha estiver pendente.'))}</p><button class="btn primary" data-act="resume">${esc(t('Retomar correção simulada'))}</button></div>`:''}
+      <div class="grid2"><div class="tests"><div><span>${esc(t('Total'))}</span><strong>24</strong></div><div><span>${esc(t('Aprovados'))}</span><strong>${p.failure?22:24}</strong></div><div><span>${esc(t('Reprovados'))}</span><strong>${p.failure?2:0}</strong></div><div><span>${esc(t('Cobertura'))}</span><strong>91%</strong></div></div>
+      <div class="box"><b>${esc(t('Ciclos de correção:'))} ${p.cycles} / 3</b><p class="muted">${esc(t(p.failure?'Correção automática aguardando a sua revisão.':'Nenhuma falha pendente.'))}</p></div></div>
+      ${p.step===2&&!p.failure?`<div class="actions"><button class="btn" data-act="fail">${esc(t('Acionar falha demonstrativa'))}</button><button class="btn success" data-act="approve2">${esc(t('Aprovar Construção e Testes'))}</button></div>`:''}`;
+  }
+  function deploy(p){
+    if(p.step<3)return `<div class="empty dash">${esc(t('Começa após a aprovação de Construção e Testes.'))}</div>`;
+    const url='https://'+p.id.replace(/[^a-z0-9-]/gi,'-').toLowerCase()+'-demo.example.app';
+    return `<div class="grid2"><div class="box"><b>${esc(t('Plano de mudanças —'))} ${esc(p.iac)}</b><p class="muted">API Gateway · Lambda/ECS · ${p.db==='DynamoDB'?'DynamoDB':'RDS PostgreSQL'} · IAM · CloudWatch · S3/CloudFront</p><div class="mono sm">${esc(t('Estimativa mensal: R$ 240–380 (fictícia)'))}</div></div>
+      ${p.deployed?`<div class="box">${badge('Deploy confirmado (simulado)','green')}<div class="url" style="margin-top:8px">${esc(url)}</div><div class="note"><b>${esc(t('SIMULAÇÃO — URL fictícia.'))}</b> ${esc(t('Nenhuma aplicação ou infraestrutura real foi publicada.'))}</div><div class="actions"><button class="btn danger" data-act="destroy">${esc(t('Destruir ambiente demonstrativo'))}</button></div></div>`
+      :`<div class="box"><p>${esc(t('A implantação é exclusivamente demonstrativa: não usa credenciais, AWS ou repositórios.'))}</p><div class="actions"><button class="btn" data-act="cancelDeploy">${esc(t('Cancelar'))}</button><button class="btn success" data-act="confirmDeploy">${esc(t('Confirmar deploy demonstrativo'))}</button></div></div>`}</div>`;
+  }
+
+  /* ---------- modais ---------- */
+  const closeModal=()=>{$('modalRoot').innerHTML=''};
+  function openNew(){
+    $('modalRoot').innerHTML=`<div class="backdrop" data-act="backdrop"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(t('Iniciar uma modernização'))}"><div class="modal-head"><h2>${esc(t('Iniciar uma modernização'))}</h2><button class="iconbtn" data-act="close" aria-label="${esc(t('Fechar'))}">×</button></div><div class="modal-body"><div class="fg">
+      <div class="fld full"><label for="fName">${esc(t('Nome da execução *'))}</label><input id="fName" placeholder="${esc(t('Ex.: Portal de Vendas'))}"><span class="err" id="eName"></span></div>
+      <div class="fld full"><label for="fRepo">${esc(t('Repositório legado *'))}</label><input id="fRepo" placeholder="github.com/acme/aplicacao-legada"><span class="err" id="eRepo"></span></div>
+      <div class="fld"><label for="fBranch">${esc(t('Branch'))}</label><input id="fBranch" value="main"></div>
+      <div class="fld"><label for="fStack">${esc(t('Stack legada (opcional)'))}</label><input id="fStack" placeholder="VB6 + Oracle 11g"></div>
+      <div class="fld full"><label for="fNotes">${esc(t('Notas do operador (opcional)'))}</label><textarea id="fNotes" rows="3" placeholder="${esc(t('Pontos de dor, módulos críticos, restrições de virada.'))}"></textarea></div>
+      </div></div><div class="modal-foot"><button class="btn" data-act="close">${esc(t('Cancelar'))}</button><button class="btn primary" data-act="create">${esc(t('Iniciar pipeline (simulado)'))}</button></div></div></div>`;
+    $('fName').focus();
+  }
+  function create(){
+    const name=$('fName').value.trim(),repo=$('fRepo').value.trim();
+    $('eName').textContent=name?'':t('Informe o nome.');$('eRepo').textContent=repo?'':t('Informe o repositório.');
+    if(!name||!repo)return;
+    const p=mk({id:'proj-'+Date.now(),name,repo,branch:$('fBranch').value.trim()||'main',stack:$('fStack').value.trim()});
+    state.projects.unshift(p);state.activeId=p.id;state.view='run';save();closeModal();render();scrollTo(0,0);toast('Execução criada — demonstração simulada');
+  }
+  function confirmDeploy(p){
+    $('modalRoot').innerHTML=`<div class="backdrop" data-act="backdrop"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(t('Confirmar deploy demonstrativo'))}"><div class="modal-head"><h2>${esc(t('Confirmar deploy demonstrativo'))}</h2><button class="iconbtn" data-act="close" aria-label="${esc(t('Fechar'))}">×</button></div><div class="modal-body"><p>${esc(t('Confirma a criação de um ambiente fictício para'))} <b>${esc(p.name)}</b>?</p><div class="note">${esc(t('Nenhuma operação real será executada na AWS.'))}</div></div><div class="modal-foot"><button class="btn" data-act="close">${esc(t('Cancelar'))}</button><button class="btn success" data-act="yesDeploy">${esc(t('Confirmar simulação'))}</button></div></div></div>`;
+  }
+
+  /* ---------- ações ---------- */
+  function act(a,id,el,ev){
+    const p=active();
+    switch(a){
+      case 'lang':prefs.lang=id;savePrefs();closeModal();render();break;
+      case 'theme':prefs.theme=prefs.theme==='dark'?'light':'dark';savePrefs();render();break;
+      case 'home':state.view='home';save();render();scrollTo(0,0);break;
+      case 'open':state.activeId=id;state.view='run';save();render();scrollTo(0,0);break;
+      case 'filter':state.filter=id;save();render();break;
+      case 'new':openNew();break;
+      case 'close':closeModal();break;
+      case 'backdrop':if(ev.target===el)closeModal();break;
+      case 'create':create();break;
+      case 'reset':state=seed();Object.keys(secOpen).forEach(k=>delete secOpen[k]);save();closeModal();render();scrollTo(0,0);toast('Dados iniciais restaurados');break;
+      case 'reject':{const c=(($('comment')||{}).value||'').trim();if(!c){toast('Informe um comentário ao rejeitar');return}
+        p.rejection=c;log(p,'Você','Descoberta rejeitada',c);save();render();toast('Descoberta rejeitada — o pipeline não avançou');break}
+      case 'approve1':{const c=(($('comment')||{}).value||'').trim();p.rejection='';p.step=2;p.costs.r+=12.75;log(p,'Você','Descoberta aprovada',c);log(p,'Agente de Codificação','Aplicação simulada criada');resetOpen(p);save();render();toast('Descoberta aprovada — avançou para Reconstrução');break}
+      case 'fail':if(p.cycles>=3){toast('Limite de 3 ciclos de correção atingido');return}
+        p.failure=true;p.cycles+=1;log(p,'Agente de Testes','Falha detectada: RN-002');save();render();toast('Falha de teste simulada acionada');break;
+      case 'resume':p.failure=false;p.costs.r+=4.20;log(p,'Agente de Codificação','Correção simulada aplicada; testes reexecutados');save();render();toast('Correção simulada concluída');break;
+      case 'approve2':p.step=3;p.costs.dep+=8.40;log(p,'Você','Construção e Testes aprovados');resetOpen(p);save();render();toast('Construção aprovada — avançou para Deploy');break;
+      case 'confirmDeploy':confirmDeploy(p);break;
+      case 'cancelDeploy':toast('Deploy cancelado — estado anterior preservado');break;
+      case 'yesDeploy':p.deployed=true;p.costs.dep+=5.80;log(p,'Agente de Deploy','Deploy simulado concluído');resetOpen(p);save();closeModal();render();toast('Deploy demonstrativo confirmado');break;
+      case 'destroy':p.deployed=false;log(p,'Você','Ambiente demonstrativo destruído');resetOpen(p);save();render();toast('Ambiente demonstrativo destruído');break;
+    }
+  }
+  document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(el)act(el.dataset.act,el.dataset.id,el,e)});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+  document.addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details.sec[data-sec]'))secOpen[d.dataset.sec]=d.open},true);
+  document.addEventListener('change',e=>{
+    const el=e.target,p=active();if(!p)return;
+    if(el.id==='storiesEditor'){p.stories=el.value;save()}
+    else if(el.dataset&&el.dataset.row!==undefined){p.mapping[+el.dataset.row][+el.dataset.col]=el.value;save()}
+  });
+  render();
+})();
+</script>
+</body>
+</html>
