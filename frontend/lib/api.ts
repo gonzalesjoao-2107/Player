@@ -1,0 +1,28 @@
+export type Me = {
+  username: string;
+  role: string;
+  backup_notice_pending: boolean;
+  csrf_token: string;
+};
+
+export class ApiError extends Error {
+  constructor(public status: number) {
+    super(`api ${status}`);
+  }
+}
+
+async function call<T>(path: string, init: RequestInit = {}, csrf?: string): Promise<T> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (csrf) headers["X-CSRF-Token"] = csrf;
+  const res = await fetch(`/api${path}`, { ...init, headers, credentials: "same-origin" });
+  if (!res.ok) throw new ApiError(res.status);
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+export const api = {
+  me: () => call<Me>("/auth/me"),
+  login: (username: string, password: string) =>
+    call<Me>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+  logout: (csrf: string) => call<void>("/auth/logout", { method: "POST" }, csrf),
+  ackBackup: (csrf: string) => call<void>("/auth/backup-notice/ack", { method: "POST" }, csrf),
+};

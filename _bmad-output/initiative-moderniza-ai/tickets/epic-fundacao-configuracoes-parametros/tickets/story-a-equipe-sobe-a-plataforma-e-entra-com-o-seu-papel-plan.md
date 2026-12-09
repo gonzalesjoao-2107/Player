@@ -3,14 +3,14 @@ title: 'A equipe sobe a plataforma e entra com o seu papel'
 type: feature
 ticket: '1'
 created: '2026-12-09'
-status: ready-for-dev
+status: built
 baseline_revision: 'cc7493849e872f6882fc1eed0bc49fa1ece4eaec'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [self-review]
 review_loop_iteration: 0
 context:
   - _bmad-output/initiative-moderniza-ai/arch-spine-moderniza-ai/arch-spine-moderniza-ai.md
@@ -60,16 +60,16 @@ Projeto novo: nada a reutilizar. Referência de UX apenas: `prototipo/index.html
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `backend/pyproject.toml`, `backend/Dockerfile` -- dependências com versões fixadas depois de resolvidas (FastAPI 0.165, SQLAlchemy 2, Alembic, argon2-cffi, Celery 5.6, redis, psycopg 3, pytest) -- base do monólito (AD-1)
-- [ ] `backend/app/main.py`, `config.py`, `db.py`, `worker.py` -- app FastAPI com `/api/health`, configuração por variáveis de ambiente, sessão do banco e app Celery com tarefa de ping -- subida local
-- [ ] `backend/app/identity/` (`models.py`, `security.py`, `deps.py`, `router.py`, `seed.py`) -- usuário com papel, sessão no banco, login/logout/`me`/aceite do aviso, dependência `require_roles`, rota restrita de exemplo para Tech Lead e Gestor, carga inicial dos usuários -- REQ-01 a 03, 07
-- [ ] `backend/migrations/` -- migração inicial de `user` e `session` -- esquema versionado
-- [ ] `backend/tests/` -- testes da API para REQ-01, 02, 03, 07 e INV-16 (SQLite em memória) -- cobrir a matriz
-- [ ] `docker-compose.yml`, `.env.example` -- postgres:18, redis:8, api (migra e semeia ao subir), worker, web, com healthchecks -- REQ-04
-- [ ] `frontend/` (`package.json`, `next.config.ts`, `Dockerfile`) -- Next.js 16 com proxy `/api` para a API -- interface
-- [ ] `frontend/lib/i18n.ts`, `theme.ts`, `api.ts` -- dicionário PT/EN, persistência em `localStorage`, cliente da API -- REQ-05, 06
-- [ ] `frontend/app/` (`layout.tsx`, `login/page.tsx`, `page.tsx`) e `components/` (seletores de idioma e tema, aviso de backup) -- login, início com o papel e aviso -- REQ-01, 05, 06, 07
-- [ ] `frontend/**/*.test.ts` -- testes de i18n e de persistência de idioma e tema -- REQ-05, 06
+- [x] `backend/pyproject.toml`, `backend/Dockerfile` -- dependências com versões fixadas depois de resolvidas (FastAPI 0.165, SQLAlchemy 2, Alembic, argon2-cffi, Celery 5.6, redis, psycopg 3, pytest) -- base do monólito (AD-1)
+- [x] `backend/app/main.py`, `config.py`, `db.py`, `worker.py` -- app FastAPI com `/api/health`, configuração por variáveis de ambiente, sessão do banco e app Celery com tarefa de ping -- subida local
+- [x] `backend/app/identity/` (`models.py`, `security.py`, `deps.py`, `router.py`, `seed.py`) -- usuário com papel, sessão no banco, login/logout/`me`/aceite do aviso, dependência `require_roles`, rota restrita de exemplo para Tech Lead e Gestor, carga inicial dos usuários -- REQ-01 a 03, 07
+- [x] `backend/migrations/` -- migração inicial de `user` e `session` -- esquema versionado
+- [x] `backend/tests/` -- testes da API para REQ-01, 02, 03, 07 e INV-16 (SQLite em memória) -- cobrir a matriz
+- [x] `docker-compose.yml`, `.env.example` -- postgres:18, redis:8, api (migra e semeia ao subir), worker, web, com healthchecks -- REQ-04
+- [x] `frontend/` (`package.json`, `next.config.ts`, `Dockerfile`) -- Next.js 16 com proxy `/api` para a API -- interface
+- [x] `frontend/lib/i18n.ts`, `theme.ts`, `api.ts` -- dicionário PT/EN, persistência em `localStorage`, cliente da API -- REQ-05, 06
+- [x] `frontend/app/` (`layout.tsx`, `login/page.tsx`, `page.tsx`) e `components/` (seletores de idioma e tema, aviso de backup) -- login, início com o papel e aviso -- REQ-01, 05, 06, 07
+- [x] `frontend/**/*.test.ts` -- testes de i18n e de persistência de idioma e tema -- REQ-05, 06
 
 **Acceptance Criteria:**
 - E01-REQ-04: WHEN o time executa `docker compose up`, a plataforma shall subir a API, o worker, o Redis, o PostgreSQL e a interface.
@@ -82,9 +82,22 @@ Projeto novo: nada a reutilizar. Referência de UX apenas: `prototipo/index.html
 
 ## Implementation Notes
 
+- Implementado direto, sem subagente (não autorizado nesta sessão). A revisão foi feita por inspeção pelo próprio implementador, não por lente independente.
+- Versões resolvidas diferentes das citadas no plano: FastAPI 0.166.0, Celery 5.7.0, Next 16.5.1, React 19.3.1, Vitest 5.1.2.
+- `docker-compose.yml` ganhou `name: moderniza` (o nome da pasta `Player_` gera referência de imagem inválida) e `alembic.ini` ganhou `prepend_sys_path`.
+- `vitest.config.mts` (o `.ts` falhava como CJS). `README.md` existente tinha só "Primeiro checkin" e foi substituído.
+- Verificado: pytest 15 ok; vitest 6 ok; `npm run build` ok; `docker compose config -q` ok; `docker compose up --build` com 5 serviços saudáveis; login, rota restrita e 401 via proxy da interface em :3000. Não verificado em navegador: troca visual de idioma/tema e o modal.
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+| Achado | Veredito | Evidência |
+|---|---|---|
+| Login sem limite de tentativas | defer | Fora do escopo da S1; registrado em deferred-work. |
+| Sessões expiradas só são removidas quando usadas | low | Sem impacto funcional; limpeza periódica fica para depois. |
+| `COOKIE_SECURE` padrão false | false | Intencional para `localhost` em HTTP; documentado no `.env.example`. |
+| Login sem CSRF | false | Rota sem sessão; cookie SameSite=Lax. |
 
 ## Design Notes
 
