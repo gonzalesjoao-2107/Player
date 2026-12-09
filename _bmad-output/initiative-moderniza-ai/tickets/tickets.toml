@@ -1,0 +1,60 @@
+# Épicos da iniciativa Moderniza.AI, na ordem de construção: o E04 vem logo depois do E01.
+next_id = 8
+
+[[epic]]
+id = 1
+slug = "epic-fundacao-configuracoes-parametros"
+title = "Fundação, configurações e parâmetros"
+description = "Um agente é testado e um limite de cobertura é alterado pela interface."
+covers = ["CAP-1", "CAP-9"]
+okrs = ["OKR-1", "OKR-2", "OKR-3"]
+
+[[epic]]
+id = 4
+slug = "epic-descoberta"
+title = "Descoberta do legado"
+description = "Um legado de exemplo gera os documentos com dependências marcadas como confirmadas ou suposição."
+covers = ["CAP-3", "CAP-10"]
+okrs = ["OKR-1", "OKR-4"]
+after = [{ epic = 1, needs = "a base do E01 (projeto, configuração do agente e Bedrock)" }]
+
+[[epic]]
+id = 2
+slug = "epic-orquestrador-painel-custos"
+title = "Orquestrador, painel e custos"
+description = "Uma execução simulada passa pelos estados e reinicia sem perder o ponto."
+covers = ["CAP-2", "CAP-7"]
+after = [{ epic = 1, needs = "o épico E01" }]
+
+[[epic]]
+id = 3
+slug = "epic-identidade-aprovacoes"
+title = "Identidade e aprovações"
+description = "A Construção e Testes só inicia com as duas aprovações registradas."
+covers = ["CAP-6"]
+after = [{ epic = 2, needs = "o épico E02" }]
+
+[[epic]]
+id = 5
+slug = "epic-construcao-e-testes"
+title = "Construção e testes"
+description = "Uma falha proposital é corrigida no ciclo seguinte e as coberturas passam dos limites."
+covers = ["CAP-4", "CAP-10"]
+okrs = ["OKR-1", "OKR-2", "OKR-3", "OKR-4"]
+after = [{ epic = 4, needs = "o épico E04" }, { epic = 3, needs = "a dupla aprovação do E03" }]
+
+[[epic]]
+id = 6
+slug = "epic-infra-deploy"
+title = "Infraestrutura e deploy"
+description = "A aplicação responde na URL de homologação."
+covers = ["CAP-5"]
+after = [{ epic = 5, needs = "o épico E05" }]
+
+[[epic]]
+id = 7
+slug = "epic-entrega-resultado"
+title = "Entrega do resultado"
+description = "O código e o IaC saem da plataforma."
+covers = ["CAP-8"]
+after = [{ epic = 6, needs = "o épico E06" }]

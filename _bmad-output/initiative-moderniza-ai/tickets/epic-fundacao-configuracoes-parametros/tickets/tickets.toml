@@ -1,0 +1,42 @@
+# Histórias do épico Fundação, configurações e parâmetros, em ordem de construção.
+next_id = 4
+
+[[entry]]
+id = 1
+type = "story"
+title = "A equipe sobe a plataforma e entra com o seu papel"
+description = "A equipe sobe a plataforma com um comando e cada pessoa entra com seu papel, na interface em PT ou EN, no tema claro ou escuro. O primeiro acesso mostra o aviso de backup."
+verify = "Depois de docker compose up, um usuário de cada papel entra, um usuário sem o papel certo é negado numa rota restrita, e a interface troca de idioma e de tema sem recarregar."
+covers = ["E01-REQ-01", "E01-REQ-02", "E01-REQ-03", "E01-REQ-04", "E01-REQ-05", "E01-REQ-06", "E01-REQ-07"]
+invariants = ["INV-16"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "O Tech Lead configura os agentes e a AWS e testa o Bedrock"
+description = "O Tech Lead edita os 4 agentes e a configuração da AWS e testa a conexão ao Bedrock, vendo a latência e a resposta. As credenciais ficam cifradas. Uma pessoa fornece o acesso à conta AWS e ao Bedrock."
+verify = "Um agente é testado no Bedrock real e mostra latência e resposta; com uma região errada o teste mostra a causa; nenhuma credencial aparece em texto puro no banco nem na tela."
+covers = ["E01-REQ-08", "E01-REQ-09", "E01-REQ-10", "E01-REQ-11", "E01-REQ-12", "E01-REQ-13", "E01-REQ-14"]
+invariants = ["INV-9"]
+after = [1]
+hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "O Tech Lead e o Gestor ajustam metas, limites e preço do token"
+description = "O Tech Lead e o Gestor alteram os limites de cobertura, as metas, os valores de custo e o preço do token pela tela Metas e limites, e cada mudança fica no histórico."
+verify = "O limite de cobertura das regras de negócio muda de 95% para outro valor, o histórico mostra quem mudou e o valor anterior, um valor inválido é recusado, e o Arquiteto não consegue editar."
+covers = ["E01-REQ-15", "E01-REQ-16", "E01-REQ-17", "E01-REQ-18", "E01-REQ-19"]
+okrs = ["OKR-1", "OKR-2", "OKR-3"]
+invariants = ["INV-16"]
+after = [1]
+hitl = false
+risk = "low"
+refine = true
