@@ -4,7 +4,7 @@ Atualizado em 2026-12-15. Leia antes de agir e atualize ao terminar.
 
 ## Estado
 
-- Branch de trabalho: `feat/e01-s2-validacao` (a partir da `main`, que já contém a S1 e a S2/S3 em WIP). Último commit de código: `5465377`. A `main` foi publicada no origin. A branch ainda não.
+- Branch de trabalho: `feat/e01-s2-validacao` (a partir da `main`, que já contém a S1 e a S2/S3 em WIP). Último commit de código: `5465377`, mais a correção da região em `Settings.tsx`. A `main` foi publicada no origin. A branch ainda não.
 - História em andamento: **1.2** (E01-REQ-08 a 14). Plano: `_bmad-output/initiative-moderniza-ai/tickets/epic-fundacao-configuracoes-parametros/tickets/story-o-tech-lead-configura-os-agentes-e-a-aws-e-testa-o-bedrock-plan.md` (status `in-progress`).
 - Suíte: 26 testes de backend e 10 de frontend passando.
 - Decisão de arquitetura: ver `docs/DECISIONS.md`, seção "Direção de arquitetura".
@@ -19,15 +19,16 @@ Atualizado em 2026-12-15. Leia antes de agir e atualize ao terminar.
 
 ## Pendente na 1.2
 
-1. Subir o app (`docker compose up` ou backend e frontend locais) com `AWS_PROFILE=joaogonzales`. O perfil usa `aws login`; se expirar, o usuário renova.
-2. Na tela, como Tech Lead: salvar a AWS (conta e região `us-east-2`), salvar um agente com `us.amazon.nova-micro-v1:0`, usar **Testar conexão** e conferir latência e resposta. Cobre REQ-11.
-3. Conferir **Restaurar padrão** do prompt (REQ-09) e **Listar modelos** com digitação manual de um modelo fora da lista (REQ-10).
-4. Provocar falhas e conferir a causa: região inválida, perfil inexistente, modelo sem acesso (REQ-12).
-5. Registrar o resultado nas Implementation Notes do plano. Depois, revisão da história (`bmad-code-review`) e, com ela aprovada, abrir o PR de `feat/e01-s2-validacao` para a `main`.
+Os itens de tela (REQ-09 a REQ-14) foram verificados em 2026-12-15; o detalhe está no plano. Falta:
+
+1. Revisão da história com `bmad-code-review` sobre a diferença da branch contra a `main`.
+2. Decidir se REQ-09 e REQ-10 ganham teste automatizado de componente. Hoje só há teste manual: o frontend não tem jsdom nem Testing Library.
+3. Com a revisão aprovada, abrir o PR de `feat/e01-s2-validacao` para a `main` (só com pedido do usuário).
 
 ## Já provado
 
-- Chamada real ao Bedrock pelo AWS CLI: modelo `us.amazon.nova-micro-v1:0`, resposta "OK", 4 tokens de entrada e 12 de saída, 577 ms. Não passou pela tela da plataforma.
+- Pela tela da plataforma: AWS, agente, catálogo, modelo digitado, restaurar prompt, teste de conexão ("OK", 1453 ms) e os três erros do REQ-12.
+- Chamada real ao Bedrock pelo AWS CLI: modelo `us.amazon.nova-micro-v1:0`, resposta "OK", 4 tokens de entrada e 12 de saída, 577 ms.
 
 ## Comandos
 

@@ -76,3 +76,13 @@ Validação linha a linha, sem divergência no código:
 - Na tela de um agente: editar o prompt e clicar em Restaurar padrão (REQ-09); abrir Listar modelos e digitar um modelo fora da lista (REQ-10).
 
 Teste real no Bedrock (2026-12-15, confirmado pelo usuário): conta 505934456254, perfil `joaogonzales`, us-east-2, `us.amazon.nova-micro-v1:0`, uma chamada `converse` com "Responda apenas OK", `maxTokens` 16, `AWS_MAX_ATTEMPTS=1`. Resposta "OK…", stopReason `end_turn`, 4 tokens de entrada e 12 de saída, latência do Bedrock 577 ms (2,5 s no CLI). Feito pelo AWS CLI, não pela tela da plataforma.
+
+Verificação pela tela (2026-12-15, API local com SQLite e perfil `joaogonzales`, navegador via DevTools):
+- REQ-13: AWS salva como Tech Lead (versão 1).
+- REQ-10: "Listar modelos" trouxe 75 modelos ativos e 104 perfis da conta real; ID digitado à mão (`us.amazon.nova-micro-v1:0`) aceito e salvo.
+- REQ-09: prompt editado e "Restaurar padrão" devolveu o texto padrão do agente.
+- REQ-11: "Testar conexão" pela plataforma: resposta "OK", 1453 ms, 4 tokens de entrada e 2 de saída.
+- REQ-12: região `xx-north-1` → "Região indisponível para o Bedrock."; modelo inexistente → "Verifique o modelo…"; perfil inexistente → "Verifique o perfil e renove o login AWS…". Nenhum gerou inferência.
+- REQ-14 / INV-9: resposta da API e banco só com perfil, papel, conta e região; sem campo de credencial.
+- Achado corrigido: região só com espaço em branco era enviada e recusada com 422; `Settings.tsx` agora apara o texto antes de enviar.
+- Configuração restaurada ao final (AWS v3, agente v3). Banco de teste: `%TEMP%\moderniza-local.db`, fora do repositório.

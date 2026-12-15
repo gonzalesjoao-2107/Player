@@ -14,7 +14,7 @@ function values(section: Section, form: FormData) {
   if (section === "parameters") return parameterValues(form);
   const fields = Object.fromEntries(form);
   if (section === "aws") return {...fields, human_approvals: form.has("human_approvals")};
-  return {...fields, tools: form.getAll("tools"), region: fields.region || null,
+  return {...fields, tools: form.getAll("tools"), region: String(fields.region ?? "").trim() || null,
     temperature: fields.temperature || null, top_p: fields.top_p || null};
 }
 
