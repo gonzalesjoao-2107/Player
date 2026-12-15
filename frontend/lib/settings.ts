@@ -77,6 +77,7 @@ const errors: Record<string, [string, string]> = {
   blocked: ["Resposta bloqueada pelos controles de conteúdo.", "Content controls blocked the response."],
   stale: ["A configuração mudou. Recarregue a página antes de continuar.", "Settings changed. Reload this page before continuing."],
   configure_aws: ["Salve a conexão AWS primeiro.", "Save your AWS connection first."],
+  tools: ["Ferramenta não permitida para este agente.", "Tool not allowed for this agent."],
   invalid: ["Confira os campos, limites e valores informados.", "Check fields, limits and values."],
 };
 

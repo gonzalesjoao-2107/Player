@@ -33,4 +33,10 @@ describe("Configurações", () => {
     expect(errorMessage(failure, translate("pt"))).toMatch(/Acesso negado/);
     expect(errorMessage(failure, translate("en"))).toMatch(/access denied/);
   });
+
+  it("nomeia a ferramenta recusada pelo servidor", () => {
+    const failure = new ApiError(422, "tools");
+    expect(errorMessage(failure, translate("pt"))).toMatch(/Ferramenta não permitida/);
+    expect(errorMessage(failure, translate("en"))).toMatch(/Tool not allowed/);
+  });
 });

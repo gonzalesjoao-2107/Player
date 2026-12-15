@@ -149,3 +149,34 @@ def test_guardrail_response_is_not_success():
     provider.session.client.return_value.converse.return_value = {"stopReason": "guardrail_intervened"}
     with pytest.raises(ProviderError, match="blocked"):
         provider.probe(AgentConfig(**AGENT))
+
+
+def test_architect_cannot_write_aws_or_agents(client):
+    authenticate(client, "beto", "s2")
+    assert client.put("/api/settings/aws?version=0", json=AWS).status_code == 403
+    assert client.put("/api/settings/agents/testing?version=0", json=AGENT).status_code == 403
+    authenticate(client)
+    assert client.get("/api/settings").json()["aws"]["value"] is None
+
+
+def test_role_from_another_account_is_refused(client):
+    authenticate(client)
+    role = "arn:aws:iam::999999999999:role/Moderniza"
+    response = client.put("/api/settings/aws?version=0", json={**AWS, "role_arn": role})
+    assert response.status_code == 422 and role not in response.text
+    assert client.get("/api/settings").json()["aws"]["value"] is None
+
+
+@patch("app.configuration.bedrock.boto3.Session")
+def test_other_effective_account_blocks_catalog_and_probe(session, client):
+    authenticate(client)
+    assert client.put("/api/settings/aws?version=0", json=AWS).status_code == 200
+    assert client.put("/api/settings/agents/testing?version=0", json=AGENT).status_code == 200
+    service = session.return_value.client.return_value
+    session.return_value.get_available_regions.return_value = ["us-east-2"]
+    service.get_caller_identity.return_value = {"Account": "000000000000"}
+    for response in (client.get("/api/settings/models?aws_version=1"),
+                     client.post("/api/settings/agents/testing/test?version=1&aws_version=1")):
+        assert response.status_code == 502 and response.json() == {"detail": "account"}
+    service.list_foundation_models.assert_not_called()
+    service.converse.assert_not_called()
