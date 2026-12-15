@@ -3,7 +3,7 @@ title: 'História 1.2 — Tech Lead configura os agentes e a AWS e testa o Bedro
 type: feature
 ticket: '2'
 created: '2026-12-15'
-status: in-progress
+status: built
 baseline_revision: 'd95456021a0e13c6b2ff7ae56d07bd6b3c613122'
 route: oneshot
 route_source: auto
