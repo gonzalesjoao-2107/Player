@@ -336,3 +336,79 @@ def test_region_query_overrides_default_and_arn_model_is_accepted(session, clien
     service.converse.return_value = {"output": {"message": {"content": [{"text": "OK"}]}}}
     assert client.post("/api/settings/agents/testing/test?version=1&aws_version=1").status_code == 200
     assert service.converse.call_args.kwargs["modelId"] == arn
+
+
+PARAMS = "/api/settings/parameters"
+
+
+def current_parameters(client):
+    return client.get("/api/settings").json()["parameters"]
+
+
+def test_invalid_parameters_keep_current_value(client):
+    authenticate(client, "caio", "s3")
+    values = current_parameters(client)["value"]
+    values["rules"]["minimum"] = 96
+    assert client.put(PARAMS + "?version=0", json=values).json()["version"] == 1
+    bad = {**values, "rules": {"minimum": 100, "good": 98, "excellent": 100}}
+    for change in ({"rules": bad["rules"]}, {"shared_db_apps": 1}, {"report_brl": 0},
+                   {"unit": {"minimum": 90, "good": 90, "excellent": 95}}, {"e2e": {**values["e2e"], "excellent": 101}}):
+        assert client.put(PARAMS + "?version=1", json={**values, **change}).status_code == 422
+    assert client.put(PARAMS + "?version=0", json={**values, "shared_db_apps": 3}).status_code == 409
+    current = current_parameters(client)
+    assert current["version"] == 1 and current["value"]["rules"]["minimum"] == 96
+    assert current["value"]["shared_db_apps"] == 2
+
+
+def test_same_parameters_do_not_create_history(client):
+    authenticate(client, "caio", "s3")
+    values = current_parameters(client)["value"]
+    assert client.put(PARAMS + "?version=0", json=values).json()["version"] == 1
+    assert client.put(PARAMS + "?version=1", json=values).json()["version"] == 1
+    assert len(client.get(PARAMS + "/history").json()) == 1
+    values["shared_db_apps"] = 3
+    assert client.put(PARAMS + "?version=1", json=values).json()["version"] == 2
+    assert len(client.get(PARAMS + "/history").json()) == 2
+
+
+def test_price_table_rules(client):
+    authenticate(client)
+    values = current_parameters(client)["value"]
+    price = {"model_id": "us.amazon.nova-micro-v1:0", "input_usd": "0.035", "output_usd": "0.14"}
+    assert client.put(PARAMS + "?version=0", json={**values, "prices": [price]}).status_code == 422  # sem câmbio
+    both = {**values, "usd_brl": "5.2", "prices": [price, {**price, "output_usd": "0.2"}]}
+    assert client.put(PARAMS + "?version=0", json=both).status_code == 422  # modelo repetido
+    assert current_parameters(client)["version"] == 0
+    ok = client.put(PARAMS + "?version=0", json={**values, "usd_brl": "5.2", "prices": [price]})
+    assert ok.status_code == 200 and ok.json()["value"]["prices"] == [price | {"input_usd": "0.035", "output_usd": "0.14"}]
+    assert client.put(PARAMS + "?version=1", json={**values, "prices": [{**price, "input_usd": "0"}],
+                                                    "usd_brl": "5.2"}).status_code == 422
+
+
+def test_history_is_newest_first_with_author_date_and_previous(client):
+    authenticate(client, "caio", "s3")
+    values = current_parameters(client)["value"]
+    for version, minimum in enumerate((96, 97)):
+        values["rules"]["minimum"] = minimum
+        assert client.put(PARAMS + f"?version={version}", json=values).status_code == 200
+        authenticate(client)
+    authenticate(client, "caio", "s3")
+    rows = client.get(PARAMS + "/history").json()
+    assert [r["version"] for r in rows] == [2, 1]
+    assert (rows[0]["author"], rows[1]["author"]) == ("ana", "caio") and rows[0]["created_at"]
+    assert (rows[0]["previous"]["rules"]["minimum"], rows[0]["value"]["rules"]["minimum"]) == (96, 97)
+    assert (rows[1]["previous"]["rules"]["minimum"], rows[1]["value"]["rules"]["minimum"]) == (95, 96)
+    assert [r["version"] for r in client.get(PARAMS + "/history?before=2").json()] == [1]
+
+
+def test_architect_cannot_read_or_edit_parameters(client):
+    authenticate(client, "caio", "s3")
+    values = current_parameters(client)["value"]
+    assert client.put(PARAMS + "?version=0", json=values).status_code == 200
+    authenticate(client, "beto", "s2")
+    values["shared_db_apps"] = 9
+    assert client.put(PARAMS + "?version=1", json=values).status_code == 403
+    assert client.get(PARAMS + "/history").status_code == 403
+    assert client.get("/api/settings").status_code == 403
+    authenticate(client, "caio", "s3")
+    assert current_parameters(client)["value"]["shared_db_apps"] == 2 and current_parameters(client)["version"] == 1
