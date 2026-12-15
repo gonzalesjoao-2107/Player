@@ -14,7 +14,7 @@ function values(section: Section, form: FormData) {
   if (section === "parameters") return parameterValues(form);
   const fields = Object.fromEntries(form);
   if (section === "aws") return {...fields, human_approvals: form.has("human_approvals")};
-  return {...fields, tools: form.getAll("tools"), region: fields.region || null,
+  return {...fields, tools: form.getAll("tools"), region: String(fields.region ?? "").trim() || null,
     temperature: fields.temperature || null, top_p: fields.top_p || null};
 }
 
@@ -73,7 +73,8 @@ export function Settings({me}: {me: Me}) {
     return <button key={key} type="button" disabled={busy} aria-current={section === key ? "page" : undefined}
       onClick={() => select(key)}>{tr(...labels[key])}
       {key !== "parameters" && <span className={configured ? "dot ready" : "dot"}
-        title={configured ? tr("Configurado", "Configured") : tr("Pendente", "Pending")} />}</button>;
+        title={configured ? tr("Configurado", "Configured") : tr("Pendente", "Pending")}>
+        <span className="sr-only">{configured ? tr("Configurado", "Configured") : tr("Pendente", "Pending")}</span></span>}</button>;
   }
   return <main className="workspace">
     <div className="space-between intro">

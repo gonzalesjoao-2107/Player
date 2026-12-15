@@ -78,7 +78,7 @@ class BedrockProvider:
             client = self.session.client("bedrock", config=CLIENT_CONFIG)
             bases = client.list_foundation_models(byOutputModality="TEXT")["modelSummaries"]
             models = [
-                {"id": item["modelId"], "name": item["modelName"],
+                {"id": item["modelId"], "name": item.get("modelName", item["modelId"]),
                  "direct": "ON_DEMAND" in item.get("inferenceTypesSupported", [])}
                 for item in bases if item.get("modelLifecycle", {}).get("status") == "ACTIVE"
             ]

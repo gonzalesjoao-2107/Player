@@ -16,6 +16,10 @@ from app.identity.deps import require_roles
 from app.identity.models import Role, User
 
 
+REASONS = {"role_account_mismatch", "token_limit", "guardrail_pair", "threshold_order",
+           "missing_exchange", "duplicate_model"}
+
+
 class SettingsRoute(APIRoute):
     def get_route_handler(self):
         handler = super().get_route_handler()
@@ -25,8 +29,13 @@ class SettingsRoute(APIRoute):
                 return await handler(request)
             except RequestValidationError as exc:
                 # Não devolver o valor de campos desconhecidos/credenciais acidentais.
-                field = ".".join(str(k) for k in exc.errors()[0]["loc"][1:])
-                raise HTTPException(422, {"code": "invalid", "field": field}) from exc
+                first = exc.errors()[0]
+                field = ".".join(str(k) for k in first["loc"][1:])
+                # Só as regras do próprio servidor (ValueError dos validadores) viram motivo.
+                reason = str(first["msg"]).removeprefix("Value error, ") if first["type"] == "value_error" else ""
+                if reason not in REASONS:
+                    reason = "invalid"
+                raise HTTPException(422, {"code": reason, "field": field}) from exc
             except ProviderError as exc:
                 raise HTTPException(502, str(exc)) from exc
 

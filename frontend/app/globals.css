@@ -40,6 +40,7 @@ button:disabled{opacity:.56;cursor:default}
 .workspace nav button[aria-current=page]{background:var(--accent);color:var(--accent-ink)}
 .dot{border-radius:50%;width:8px;height:8px;border:1px solid currentColor}
 .dot.ready{background:currentColor}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .settings-panel{padding:26px 30px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 5px 20px #11214505}
 .settings-panel fieldset{min-inline-size:0;margin:15px 0 0;padding:0;border:none;display:grid;gap:17px;grid-template-columns:minmax(0,1fr)}
 .settings-panel label,.hint,.workspace small{margin:0;line-height:1.5}
