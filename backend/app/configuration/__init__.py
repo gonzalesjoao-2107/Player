@@ -1,0 +1,1 @@
+"""Configurações versionadas da plataforma."""

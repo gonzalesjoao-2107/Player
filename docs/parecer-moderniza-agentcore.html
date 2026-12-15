@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Moderniza.AI | Parecer sobre o AgentCore e o primeiro piloto</title>
+<style>
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#eef3f5;color:#162f41;font:17px/1.55 'Segoe UI',Arial,sans-serif}
+main,nav{max-width:1020px;margin:auto}
+nav,header,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+nav{padding:22px 12px;font-size:15px}
+nav a{margin-right:14px}
+a{color:#006763;text-underline-offset:3px}
+section{background:white;padding:clamp(22px,5vw,58px);margin-bottom:24px;border:1px solid #dbe4e6;border-radius:15px}
+header,footer{font-size:13px;color:#426172;font-weight:600}
+header{letter-spacing:.08em;text-transform:uppercase}
+header b{color:#006763}
+h1,h2,h3{line-height:1.13;letter-spacing:-.028em}
+h1,h2{margin:25px 0 16px;max-width:800px}
+h1{font-size:clamp(32px,5vw,49px)}
+h2{font-size:clamp(29px,4vw,39px)}
+h3{font-size:22px;margin:28px 0 10px}
+p{margin:9px 0 15px}
+.intro{font-size:1.15em;color:#304e61}
+.note{background:#e9f7f3;border-left:4px solid #008573;padding:15px 20px;margin:22px 0}
+.risk{border-color:#c9821a;background:#fff5df}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}
+.steps div{border:1px solid #c4d8dd;border-radius:9px;padding:16px;font-size:.93em}
+.steps b{display:block;color:#006763;margin-bottom:7px}
+.band{background:#15364b;color:white;padding:13px;border-radius:8px;text-align:center;font-weight:600}
+table{border-collapse:collapse;font-size:.94em;width:100%;margin:14px 0 20px}
+th,td{padding:12px 10px;vertical-align:top;text-align:left;border-bottom:1px solid #d4e2e6}
+th{color:#275369;background:#f0f5f7}
+td:first-child{font-weight:600;width:23%}
+li{margin-bottom:10px}
+ol,ul{padding-left:22px}
+code{font-size:.92em;overflow-wrap:anywhere}
+footer{border-top:1px solid #d4e2e6;margin-top:24px;padding-top:12px}
+.refs{font-size:.87em;line-height:1.6;overflow-wrap:anywhere}
+@media screen and (max-width:690px){.steps{grid-template-columns:1fr}thead{display:none}table,tbody,tr,td{display:block}td:first-child{width:100%;color:#006763}td{padding:4px 0;border:0}tr{border-bottom:1px solid #d4e2e6;padding:9px 0}td[data-label]::before{content:attr(data-label) " · ";font-weight:600}section{border-radius:0}nav a{display:inline-block}}
+@page{size:A4;margin:15mm}
+@media print{body{background:white;font:10.5pt/1.38 'Segoe UI',Arial,sans-serif;print-color-adjust:exact;-webkit-print-color-adjust:exact}nav{display:none}section{border:0;padding:0;margin:0;break-after:page}section:last-child{break-after:auto}h1{font-size:27pt}h2{font-size:23pt}h1,h2{margin:16px 0 10px}h3{font-size:14pt;margin:16px 0 6px}header,footer{font-size:9pt}footer{margin-top:14px}th,td{padding:7px}p,li{margin:5px 0 9px}.note,.steps div{padding:10px}.note,table{margin:12px 0}tr,.note,.steps{break-inside:avoid}.band{padding:8px}a{color:#006763}}
+</style>
+</head>
+<body>
+<nav aria-label="Seções"><strong>Moderniza.AI</strong><div><a href="#decisao">Decisão</a><a href="#arquitetura">Arquitetura</a><a href="#piloto">Piloto</a><a href="#evolucao">Evolução</a></div></nav>
+<main>
+<section id="decisao">
+<header><b>Moderniza.AI / Decisão técnica</b><span>15 dez 2026 · Proposta para discussão</span></header>
+<h1>Testar o Harness na Descoberta e preservar o fluxo do MVP</h1>
+<p class="intro">Uma API pode compilar, passar nos testes e ainda quebrar o fechamento diário de outra aplicação que lê o mesmo SQL Server. O primeiro piloto deve provar que conseguimos identificar essa dependência e preservar o comportamento usado pelo consumidor.</p>
+<div class="note"><strong>Recomendação.</strong> Manter o processo de três etapas e os quatro papéis de IA. Comparar o ciclo de ferramentas implementado pela equipe com o ciclo gerenciado do AgentCore Harness em uma única tarefa. Avaliar a orquestração do processo em uma decisão separada.</div>
+<h3>O que cada proposta resolve</h3>
+<table>
+<thead><tr><th>Opção</th><th>Benefício</th><th>Limitação no primeiro piloto</th></tr></thead>
+<tbody>
+<tr><td>Desenho aprovado</td><td data-label="Benefício">PostgreSQL registra as decisões. FastAPI, Celery e Redis permitem testar localmente. O código controla cada chamada ao Bedrock.</td><td data-label="Limitação">A equipe implementa o ciclo de ferramentas, a retomada após falhas e a prevenção de efeitos duplicados.</td></tr>
+<tr><td>Proposta do ChatGPT</td><td data-label="Benefício">Step Functions Standard coordena o processo. Harness gerencia cada agente. Há menos lógica de execução para manter.</td><td data-label="Limitação">O trio inicial de Arquiteto, Desenvolvedor e QA deixa em aberto quem mapeia consumidores e quem gera a infraestrutura. A versão com 12 agentes amplia o trabalho de integração.</td></tr>
+<tr><td>Piloto híbrido</td><td data-label="Benefício">Permite medir o ganho do Harness preservando as regras de negócio, os testes e as aprovações.</td><td data-label="Limitação">Há dois caminhos experimentais. Ao encerrar o piloto, manter um único caminho padrão para a tarefa.</td></tr>
+</tbody>
+</table>
+<h3>O que já existe</h3>
+<p>O código revisado contém a base de identidade, a rota de saúde e uma tarefa de verificação do worker. O fluxo completo está especificado. Ainda há tempo para testar alternativas antes de implementar todos os agentes.</p>
+<p><strong>Revisão independente.</strong> O Claude Code recebeu um resumo técnico e recomendou preservar o PRD, comparar motores e antecipar a validação do ambiente Windows. A seleção da Descoberta como primeiro experimento e os critérios a seguir são propostas do Codex.</p>
+<footer><span>Base local · ConversaChat.docx, PRD, arquitetura e código em c11e296</span><span>01 / 04</span></footer>
+</section>
+<section id="arquitetura">
+<header><b>Moderniza.AI / Arquitetura</b><span>Fluxo proposto</span></header>
+<h2>Quem decide e quem executa</h2>
+<p>A interface Next.js apresenta os artefatos e recebe decisões humanas. A API verifica o papel e a versão aprovada. O orquestrador valida cada passagem, grava o evento no PostgreSQL e despacha o trabalho pelo Celery.</p>
+<div class="band">Orquestrador → estado, orçamento, aprovações e retomada</div>
+<div class="steps">
+<div><b>1 · Descoberta</b>Analisa código, inventário humano e evidências resumidas. Gera ARQUITETURA.md e HISTORIAS.md. Tech Lead e Arquiteto aprovam a versão e a estratégia de banco conforme o PRD.</div>
+<div><b>2 · Construção e Testes</b>Codificação gera a aplicação. Testes verifica contratos, jornadas e equivalência em ambiente isolado. O código calcula as métricas antes de pedir aprovação ao Tech Lead.</div>
+<div><b>3 · Infra e Deploy</b>Infra gera Terraform. Um executor separado aplica somente o plano salvo e confirmado pelo Tech Lead em homologação. Testes roda novamente antes do aceite final.</div>
+</div>
+<div class="band">Evidências → versões, hashes, consumo por agente e histórico de decisões</div>
+<h3>Onde encaixar o Harness</h3>
+<p><code>ModelProvider</code> já foi previsto para chamar um modelo. O <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness.html">Harness</a> gerencia uma tarefa que pode chamar o modelo e as ferramentas várias vezes. Para o piloto, comparar ambos no nível da tarefa, usando uma interface pequena, <code>AgentRunner</code>.</p>
+<ul>
+<li><strong>Entrada comum.</strong> Versão do código, evidências mascaradas, instruções, ferramentas de leitura, modelo, limites de tempo e consumo, identificador da execução e da tentativa.</li>
+<li><strong>Execução A.</strong> O worker controla o ciclo de ferramentas e chama o Bedrock Converse via <code>ModelProvider</code>. <strong>Execução B.</strong> O worker invoca o Harness diretamente e coleta os eventos. A única variável em teste é o modo de execução.</li>
+<li><strong>Saída comum.</strong> Mapa estruturado de consumidores, fontes, hipóteses e referências aos artefatos. Um validador externo confere formato e conteúdo. Só o orquestrador publica uma versão para aprovação.</li>
+</ul>
+<div class="note"><strong>Limite de autoridade.</strong> Na Descoberta, listar explicitamente as ferramentas de leitura permitidas, sem shell, escrita ou deploy. <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy.html">AgentCore Policy</a> controla chamadas pelo Gateway. As <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-tools.html">ferramentas embutidas e o acesso direto a comandos</a> também precisam de restrições próprias. Filtrar dados sensíveis antes do modelo e dos registros.</div>
+<footer><span>Arquitetura local · AD-2 a AD-10, AD-12 e AD-13</span><span>02 / 04</span></footer>
+</section>
+<section id="piloto">
+<header><b>Moderniza.AI / Prova de conceito</b><span>Critérios propostos · Sem resultados medidos</span></header>
+<h2>Um consumidor invisível no repositório</h2>
+<p class="intro">Selecionar uma operação de uma API .NET Framework e um processo em lote que leia o mesmo SQL Server. O lote deve aparecer nas evidências de uso e estar ausente do código da API.</p>
+<ol>
+<li><strong>Preparar a referência.</strong> Em ambiente isolado compatível com o legado, registrar entradas, respostas, erros e alterações do banco com dados sintéticos. Verificar dependências de IIS e Windows. A Microsoft documenta o <a href="https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-base-images">Windows Server Core para .NET Framework</a>. Se o legado não puder ser reproduzido, documentar a lacuna e limitar a conclusão à Descoberta.</li>
+<li><strong>Comparar a Descoberta.</strong> Congelar o mesmo repositório, resumo do SQL Profiler, modelo, ferramentas e limites. Separar o gabarito humano do material entregue aos agentes. Fazer três rodadas por alternativa como triagem, com sessões novas. Registrar variação e omissões. Ampliar a amostra antes de generalizar.</li>
+<li><strong>Testar a decisão humana.</strong> Com duas aplicações no banco, oferecer manter ou migrar e registrar consequências. Para o piloto, propor manter o SQL Server, com cópia exclusiva de homologação e seleção de conexão por ambiente. Uma alteração da versão exige nova aprovação.</li>
+<li><strong>Validar a versão .NET 10.</strong> Usar as mesmas entradas em cópias equivalentes do banco. Comparar respostas e efeitos persistidos, incluindo nulos, arredondamentos e erros. Congelar resultados esperados antes da geração do código. Diferenças intencionais exigem revisão explícita.</li>
+</ol>
+<table>
+<thead><tr><th>Medida</th><th>Critério de decisão</th></tr></thead>
+<tbody>
+<tr><td>Descoberta</td><td>Mapear 100% das dependências conhecidas. Identificar o lote e citar a evidência. Tratar sinal isolado como suposição até confirmação. Contar confirmações indevidas e tempo de revisão humana.</td></tr>
+<tr><td>Qualidade</td><td>Pisos padrão do PRD acima de 95% das regras com teste aprovado, acima de 90% de cobertura unitária e acima de 90% das jornadas E2E aprovadas. Verificar contratos e registrar toda divergência crítica separadamente.</td></tr>
+<tr><td>Retomada</td><td>Reiniciar o worker e simular reentrega de tarefa. Exigir uma única publicação válida por versão, sem aprovação ou deploy repetidos. Pausar após três ciclos de correção por etapa. Rejeições humanas da Descoberta seguem fluxo próprio.</td></tr>
+<tr><td>Valor do Harness</td><td>Comparar custo total por mapa aceito, tempo de revisão, tempo de execução e esforço de integração. Adotar se conservar qualidade, isolamento, auditoria e orçamento e trouxer ganho repetível de custo ou trabalho da equipe. Em empate, manter a solução prevista.</td></tr>
+</tbody>
+</table>
+<footer><span>PRD · OKR-1 a OKR-4, INV-6, INV-13 a INV-19 e INV-21 a INV-27</span><span>03 / 04</span></footer>
+</section>
+<section id="evolucao">
+<header><b>Moderniza.AI / Evolução</b><span>Condições para mudar a arquitetura</span></header>
+<h2>Quando adotar mais serviços</h2>
+<h3>Step Functions Standard</h3>
+<p>Antecipar uma prova se o time precisar manter muitas esperas humanas, paralelismo ou recuperação complexa. Até lá, persistir a espera no PostgreSQL, liberar o worker e despachar o próximo passo após a aprovação. Se Step Functions passar a conduzir o fluxo, definir uma única autoridade por transição. Manter as versões, aprovações e regras do negócio na plataforma.</p>
+<div class="note risk"><strong>Atenção ao tempo limite.</strong> A <a href="https://docs.aws.amazon.com/step-functions/latest/dg/connect-bedrockagentcore.html">integração otimizada com InvokeHarness</a> aceita somente requisição e resposta, por até 15 minutos. Retorna o texto final e consumo agregado. O Harness pode continuar após o vencimento da tarefa. Limitar a duração, conferir o estado antes de repetir e usar etapas separadas para <a href="https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html">esperas humanas</a>. Guardar evidências por chamada fora da resposta final.</div>
+<h3>Custos que devem ficar separados</h3>
+<p>Acima de <strong>R$ 200</strong> estimados em tokens, anexar o relatório ao pedido de aprovação. O limite configurado por agente e execução governa a interrupção. A estimativa da hospedagem AWS é informativa. Os US$ 49 por aplicação do documento são uma simulação.</p>
+<p>Reservar orçamento antes de iniciar uma tarefa e reconciliar com o consumo real. Testar a interrupção com saldo baixo e tentativas simultâneas. Os <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/harness-operations.html">limites por invocação</a> ajudam a controlar o ciclo interno. Exigir evidência de consumo por chamada e incluir execução, ferramentas e observabilidade na comparação.</p>
+<h3>Região e motores especializados</h3>
+<p>Foi encontrada uma configuração local de Ohio (<code>us-east-2</code>), sem confirmação de região ativa do projeto. A <a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agentcore-regions.html">matriz do AgentCore</a> inclui Harness, Gateway e Policy em Ohio. A <a href="https://docs.aws.amazon.com/transform/latest/userguide/regions.html">lista de regiões de workspaces do AWS Transform</a> não inclui Ohio. Validar a região permitida e o acesso ao modelo antes de testar. Nenhum recurso foi provisionado.</p>
+<p>Em região compatível e autorizada, avaliar o <a href="https://docs.aws.amazon.com/transform/latest/userguide/dotnet.html">Transform para .NET</a> na etapa de Codificação. O serviço permite .NET 10 como destino. A <a href="https://docs.aws.amazon.com/transform/latest/userguide/sql-server-modernization.html">modernização de SQL Server</a> exige atualizar primeiro aplicações .NET Framework. Manter a migração do banco como decisão explícita.</p>
+<p>Na fase 2, avaliar o <a href="https://docs.aws.amazon.com/transform/latest/userguide/transform-app-mainframe-workflow.html">Transform para mainframe</a> com um lote COBOL/JCL pequeno. Comparar totais, precisão decimal, arquivos e reinício do lote. Reutilizar as aprovações e as evidências do Moderniza.AI.</p>
+<footer><span>Fontes oficiais vinculadas no texto · Avaliação documental, sem benchmark na AWS</span><span>04 / 04</span></footer>
+</section>
+</main>
+</body>
+</html>

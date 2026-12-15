@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Moderniza.AI · Arquitetura e decisões humanas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#172f45;font:16px/1.48 "Segoe UI",Arial,sans-serif}
+main{max-width:1130px;margin:auto;padding:25px}
+header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{border-bottom:1px solid #c8d5df;padding:0 0 18px;font-size:15px}header b{font-size:21px;letter-spacing:-.7px}
+nav a,a{color:#00675e;text-underline-offset:4px}nav a{font-weight:600}
+h1,h2,h3,p{margin:0}h1,h2{letter-spacing:-.038em;line-height:1.15;margin:9px 0 14px}
+h1{font-size:clamp(28px,4.2vw,47px)}h2{font-size:clamp(26px,3.6vw,39px)}h3{font-size:19px;line-height:1.28}
+section{margin:34px 0 48px;scroll-margin:20px}.lead{max-width:865px;color:#425a6d;font-size:1.08rem;margin-bottom:22px}
+.kicker,.tag{font-weight:700;font-size:12px;letter-spacing:1.3px;text-transform:uppercase;color:#136e65}
+.schema{display:grid;grid-template-columns:minmax(0,3fr) minmax(205px,1fr);gap:16px}
+.stack,.rail{min-width:0}.box,.rail,.gate,.task,details{border:1px solid #ccdae3;border-radius:12px;padding:16px 20px;background:#fff}
+.box p,.task p,.gate p,.rail p{margin-top:5px}.box{text-align:center}
+.dark{color:#fff;background:#16354e;border-color:#16354e}.dark p{color:#ecf4f9}
+.down{height:30px;line-height:28px;text-align:center;color:#4a6475;font-size:23px}
+.rail{background:#e4f5ef;border-color:#9acbc0;color:#114e47;display:flex;flex-direction:column;justify-content:space-evenly}
+.rail div{padding:16px 0;border-top:1px solid #b1d9ce}.rail h3{margin:2px 0 12px}
+.agents{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px;text-align:left}
+.agents div{background:#f0edfd;border-radius:7px;padding:12px;font-size:.94em;color:#3d3465}
+.agents b{display:block;margin-bottom:4px}.agents .pilot{background:#e4defc;box-shadow:inset 4px 0 #6552b9}
+.future{margin:16px 0 0;padding:14px 18px;border:1px dashed #889ba8;border-radius:10px;color:#344f64}
+.legend{display:flex;flex-wrap:wrap;gap:10px 20px;margin:20px 0;font-size:.91rem}.legend span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;background:var(--key)}
+.phases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.phase{border-radius:13px;background:#e2eaf0;padding:13px;min-width:0}
+.phase h3{padding:4px 4px 14px;font-size:17px}.phase b{display:block}
+.task,.gate{font-size:.94rem;padding:14px;border-radius:9px}
+.task{border-left:4px solid #7256b6}.gate{background:#fff5dc;color:#644008;border-color:#e6bf73;border-left:4px solid #c47a07}
+.check{background:#e6f7f0;color:#104f43;border-color:#98cdbb;border-left:4px solid #13866e}
+.phase .down{height:24px;line-height:22px;font-size:20px}
+.gate small,.task small{display:block;font-size:12px;letter-spacing:.045em;margin-bottom:5px;text-transform:uppercase;font-weight:700}
+.sub{margin:26px 0 12px}.rules{display:grid;gap:8px}
+details{padding:0}summary{padding:13px 17px;font-weight:600;cursor:pointer}summary:hover,summary:focus-visible{color:#00675e}
+details p{margin:0 17px 16px;color:#345069}footer{font-size:14px;border-top:1px solid #c8d5df;padding:16px 0}
+code{overflow-wrap:anywhere}
+@media screen and (max-width:850px){.schema,.phases{grid-template-columns:1fr}.rail{display:block}main{padding:16px}.phase h3{font-size:19px}}
+@media screen and (max-width:540px){.agents{grid-template-columns:1fr}.box{padding:14px}.lead{font-size:1rem}header b{font-size:19px}}
+@page{size:A4;margin:12mm}
+@media print{body{font-size:10pt;background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}main{padding:0}header,footer{font-size:9pt;padding:4px 0}nav{display:none}h1,h2{font-size:22pt}.lead{font-size:11pt;margin-bottom:12px}section{margin:14px 0}#esteira{break-before:page}.box,.rail,.task,.gate,.future,.agents div{padding:8px}.down{height:21px;line-height:19px}.task,.gate,.legend{font-size:9pt}.phase{padding:7px}.phase h3,h3{font-size:12pt}.schema,.phases{gap:7px}.sub{margin:12px 0 8px}summary{padding:3px 8px}details p{margin:0 8px 6px}details{break-inside:avoid;font-size:9pt}.rules{gap:4px}.agents{margin-top:6px}.rail div{padding:8px 0}}
+</style>
+</head>
+<body>
+<main>
+<header><b>Moderniza.AI</b><span>Revisão dos itens 2 e 5 · Proposta para o MVP</span><nav><a href="#arquitetura">Arquitetura</a><a href="#esteira">Esteira</a><a href="#excecoes">Exceções</a></nav></header>
+<section id="arquitetura">
+<div class="kicker">Item 2 · Arquitetura de referência revisada</div>
+<h1>Quatro agentes e uma autoridade para avançar</h1>
+<p class="lead">O portal recebe as decisões humanas. O orquestrador verifica os requisitos e autoriza o próximo passo. O primeiro piloto do AgentCore Harness fica na Descoberta, com ferramentas de leitura.</p>
+<div class="schema">
+<div class="stack">
+<div class="box"><h3>Portal Moderniza.AI · Next.js e FastAPI</h3><p>Projetos, evidências, revisões e aprovações. A API verifica o usuário e seu papel.</p></div>
+<div class="down">↓</div>
+<div class="box dark"><h3>Orquestrador determinístico</h3><p>PostgreSQL registra o estado e as decisões. Celery e Redis despacham tarefas. Enquanto aguarda aprovação, o sistema libera o worker.</p></div>
+<div class="down">↓</div>
+<div class="box">
+<h3>Nove especialidades do desenho distribuídas pelo MVP</h3>
+<div class="agents">
+<div class="pilot"><b>Descoberta · piloto Harness</b>Inventário, análise de negócio, arquitetura e estratégia de dados. Cita as evidências e indica suposições.</div>
+<div><b>Codificação</b>Desenvolve a aplicação e implementa a estratégia de dados aprovada. Preserva o repositório legado.</div>
+<div><b>Testes</b>Prepara cenários, contratos e testes de equivalência. Os resultados são medidos por ferramentas independentes.</div>
+<div><b>Infraestrutura</b>Prepara o Terraform. Um executor separado aplica somente o plano salvo e confirmado pelo Tech Lead.</div>
+</div>
+<p>Segurança e custos atravessam os quatro papéis. Operação de produção fica para uma fase posterior.</p>
+</div>
+<div class="down">↓</div>
+<div class="box"><h3>Engenharia e entrega</h3><p>Ambiente isolado para compilação e testes · Git novo e ZIP · Terraform com confirmação humana</p></div>
+<div class="down">↓</div>
+<div class="box dark"><h3>Somente homologação</h3><p>Aplicação e banco de homologação, testes pós-deploy e evidências para o aceite.</p></div>
+</div>
+<aside class="rail">
+<h3>Controles em todas as etapas</h3>
+<div><b>Identidade e acesso</b><p>Permissões por papel, projeto e ferramenta. Restringir as ferramentas do Harness e, se houver Gateway, controlar as chamadas que passam por ele.</p></div>
+<div><b>Evidências</b><p>Registrar a origem das dependências, versão e hash dos artefatos, decisões, responsáveis e datas.</p></div>
+<div><b>Qualidade e segurança</b><p>Mascarar dados sensíveis. Isolar comandos. Validar contratos e cobertura fora do modelo.</p></div>
+<div><b>Orçamento</b><p>Contabilizar por agente e execução. O orquestrador interrompe ao atingir o limite de custo ou tokens.</p></div>
+</aside>
+</div>
+<p class="future"><strong>Evolução possível.</strong> Step Functions pode assumir a coordenação técnica quando houver demanda. Um Supervisor Harness pode sugerir planos e especialistas. Nenhum agente aprova entregas, aumenta limites ou autoriza publicação. API Gateway, Cognito e AWS Transform são opções de evolução.</p>
+</section>
+<section id="esteira">
+<div class="kicker">Item 5 · Esteira revisada</div>
+<h2>Quatro momentos de decisão humana</h2>
+<p class="lead">Os números entre parênteses indicam os blocos do desenho original. A análise inicial pode receber comentários antes da arquitetura. A aprovação obrigatória reúne todo o pacote da Descoberta.</p>
+<div class="legend"><span style="--key:#7256b6">Trabalho técnico</span><span style="--key:#13866e">Verificação automática</span><span style="--key:#c47a07">Decisão humana obrigatória</span></div>
+<div class="phases">
+<div class="phase">
+<h3>01 · Descoberta</h3>
+<div class="task"><small>Inventário e regras (1–2)</small><b>Quem depende do sistema?</b><p>Cruzar código, conhecimento do time e exportações de logs. Identificar consumidores de API e banco, inclusive rotinas externas.</p></div>
+<div class="down">↓</div>
+<div class="task"><small>Arquitetura (3)</small><b>Qual estratégia seguir?</b><p>Propor arquitetura, histórias, custos e plano de dados. Com duas ou mais aplicações no banco, apresentar as opções de manter ou migrar e o impacto nas demais aplicações.</p></div>
+<div class="down">↓</div>
+<div class="gate"><small>Decisão 1 · Dupla aprovação</small><b>Tech Lead e Arquiteto</b><p>Aprovar a mesma versão das regras, do mapa, da arquitetura e da estratégia de banco. Registrar cada aprovação separadamente.</p></div>
+</div>
+<div class="phase">
+<h3>02 · Construção e Testes</h3>
+<div class="task"><small>Desenvolvimento (4)</small><b>Código e testes em paralelo</b><p>Codificação gera a solução. Testes prepara cenários a partir das regras aprovadas e dos resultados de referência do legado.</p></div>
+<div class="down">↓</div>
+<div class="task check"><small>Qualidade (5)</small><b>Resultados verificáveis</b><p>Compilar, testar contratos e comparar o comportamento. Pisos padrão acima de 95% das regras com teste aprovado, 90% de cobertura unitária e 90% das jornadas E2E aprovadas. Cobertura insuficiente bloqueia o pedido.</p></div>
+<div class="down">↓</div>
+<div class="gate"><small>Decisão 2 · Construção</small><b>Tech Lead</b><p>Examinar o código e as evidências de testes e aprovar o avanço para a infraestrutura. A implantação ainda depende do plano.</p></div>
+</div>
+<div class="phase">
+<h3>03 · Infraestrutura e Deploy</h3>
+<div class="task"><small>Infraestrutura (parte de 4)</small><b>Gerar e validar o plano</b><p>Salvar o plano Terraform. Mostrar mudanças, destino e custo estimado da AWS.</p></div>
+<div class="down">↓</div>
+<div class="gate"><small>Decisão 3 · Antes de HML</small><b>Tech Lead</b><p>Confirmar explicitamente a implantação do plano exibido.</p></div>
+<div class="down">↓</div>
+<div class="task check"><small>Homologação (6)</small><b>Aplicar o plano e retestar</b><p>Conferir o ambiente e o banco, aplicar o plano aprovado, validar a URL, as jornadas e os contratos.</p></div>
+<div class="down">↓</div>
+<div class="gate"><small>Decisão 4 · Depois de HML</small><b>Tech Lead</b><p>Revisar resultados, repositório novo e documentação. Concluir o checklist e dar o aceite de “modernizado”.</p></div>
+</div>
+</div>
+<p class="future"><b>Fim do MVP.</b> Os blocos 7 e 8, produção e operação assistida em produção, ficam para a evolução do produto. A validação pós-deploy em homologação já faz parte da entrega.</p>
+<h3 id="excecoes" class="sub">O que acontece se algo mudar?</h3>
+<div class="rules">
+<details open="open"><summary>Um consumidor de SQL Server aparece após a aprovação</summary><p>Se a descoberta alterar o mapa ou a estratégia, gerar outra versão e renovar as duas aprovações. Em caso de rejeição humana, repetir a Descoberta com comentário e histórico, sem consumir um ciclo de autocorreção.</p></details>
+<details><summary>A mesma pessoa exerce os dois papéis</summary><p>O PRD permite duas decisões separadas da mesma pessoa. O Gestor pode substituir um dos papéis nessa aprovação. As decisões 2, 3 e 4 continuam exclusivas do Tech Lead.</p></details>
+<details><summary>Uma correção muda o plano depois da confirmação</summary><p>Invalidar a confirmação, gerar e apresentar o novo plano. Aguardar nova confirmação do Tech Lead antes de aplicá-lo. Conservar o histórico da versão anterior.</p></details>
+<details><summary>Os testes falham ou o limite de correções é atingido</summary><p>Enviar o alerta e o histórico ao agente responsável. Repetir as verificações e pausar para intervenção ao atingir o limite configurado, por padrão três ciclos por etapa. No aceite final, o PRD admite justificar uma verificação automática com falha. O checklist permanece obrigatório e a exceção não libera uma etapa anterior.</p></details>
+<details><summary>A estimativa de IA ultrapassa R$ 200</summary><p>Anexar o relatório à dupla aprovação. O limite de interrupção por agente e execução é configurado separadamente. A estimativa de infraestrutura AWS é informativa.</p></details>
+</div>
+</section>
+<footer><span>Referências do projeto</span><a href="../_bmad-output/initiative-moderniza-ai/prd-moderniza-ai/prd-moderniza-ai.md">PRD</a><a href="../_bmad-output/initiative-moderniza-ai/arch-spine-moderniza-ai/arch-spine-moderniza-ai.md">Arquitetura aprovada</a><a href="parecer-moderniza-agentcore.html">Parecer sobre o Harness</a></footer>
+</main>
+</body>
+</html>
