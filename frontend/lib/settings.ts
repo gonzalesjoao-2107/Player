@@ -77,6 +77,13 @@ const errors: Record<string, [string, string]> = {
   blocked: ["Resposta bloqueada pelos controles de conteúdo.", "Content controls blocked the response."],
   stale: ["A configuração mudou. Recarregue a página antes de continuar.", "Settings changed. Reload this page before continuing."],
   configure_aws: ["Salve a conexão AWS primeiro.", "Save your AWS connection first."],
+  aws_error: ["A AWS recusou ou não concluiu o pedido. Tente novamente ou verifique o console.", "AWS refused or could not complete the request. Try again or check the console."],
+  role_account_mismatch: ["O papel IAM pertence a outra conta AWS.", "The IAM role belongs to a different AWS account."],
+  token_limit: ["A saída por chamada não pode passar dos tokens por execução.", "Output per call cannot exceed tokens per run."],
+  guardrail_pair: ["Informe o ID e a versão do guardrail, ou deixe os dois em branco.", "Provide both guardrail ID and version, or leave both empty."],
+  threshold_order: ["Os níveis precisam crescer: piso, bom, excelente.", "Levels must increase: floor, good, excellent."],
+  missing_exchange: ["Informe o câmbio USD/BRL para usar a tabela de preços.", "Enter the USD/BRL rate to use the price table."],
+  duplicate_model: ["Há modelos repetidos na tabela de preços.", "The price table has duplicate models."],
   tools: ["Ferramenta não permitida para este agente.", "Tool not allowed for this agent."],
   invalid: ["Confira os campos, limites e valores informados.", "Check fields, limits and values."],
 };

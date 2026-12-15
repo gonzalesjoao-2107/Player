@@ -180,3 +180,159 @@ def test_other_effective_account_blocks_catalog_and_probe(session, client):
         assert response.status_code == 502 and response.json() == {"detail": "account"}
     service.list_foundation_models.assert_not_called()
     service.converse.assert_not_called()
+
+
+def test_validation_reason_reaches_the_client(client):
+    authenticate(client)
+    role = "arn:aws:iam::999999999999:role/Moderniza"
+    response = client.put("/api/settings/aws?version=0", json={**AWS, "role_arn": role})
+    assert response.json()["detail"]["code"] == "role_account_mismatch" and role not in response.text
+    response = client.put("/api/settings/agents/testing?version=0", json={**AGENT, "max_tokens": 200, "token_limit": 100})
+    assert response.json()["detail"]["code"] == "token_limit"
+    response = client.put("/api/settings/agents/testing?version=0", json={**AGENT, "guardrail_id": "abcd"})
+    assert response.json()["detail"]["code"] == "guardrail_pair"
+    # Erro de formato comum não vira motivo; o campo continua indicado.
+    response = client.put("/api/settings/agents/testing?version=0", json={**AGENT, "temperature": -1})
+    assert response.json()["detail"] == {"code": "invalid", "field": "temperature"}
+
+
+def test_agent_tools_must_belong_to_that_agent_and_be_unique(client):
+    authenticate(client)
+    path = "/api/settings/agents/discovery?version=0"
+    assert client.put(path, json={**AGENT, "tools": ["run_tests"]}).status_code == 422  # ferramenta de outro agente
+    assert client.put(path, json={**AGENT, "tools": ["read_source", "read_source"]}).status_code == 422
+    assert client.put(path, json={**AGENT, "tools": ["read_source", "read_evidence"]}).status_code == 200
+
+
+def test_stale_version_keeps_saved_value_and_identical_save_is_noop(client):
+    authenticate(client)
+    path = "/api/settings/agents/testing"
+    assert client.put(path + "?version=0", json=AGENT).json()["version"] == 1
+    stale = client.put(path + "?version=0", json={**AGENT, "name": "Outro"})
+    assert stale.status_code == 409 and stale.json() == {"detail": "stale"}
+    saved = client.get("/api/settings").json()["agents"]["testing"]
+    assert saved["version"] == 1 and saved["value"]["name"] == "QA"
+    same = client.put(path + "?version=1", json=AGENT).json()
+    assert same["version"] == 1  # valor idêntico não cria revisão
+    with SessionLocal() as db:
+        assert len(db.scalars(select(Revision).where(Revision.key == "testing")).all()) == 1
+
+
+def test_concurrent_insert_becomes_conflict(client):
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import Session
+    authenticate(client)
+    with patch.object(Session, "commit", side_effect=IntegrityError("insert", {}, Exception("dup"))):
+        response = client.put("/api/settings/agents/testing?version=0", json=AGENT)
+    assert response.status_code == 409 and response.json() == {"detail": "stale"}
+
+
+def test_probe_requires_csrf_and_a_saved_agent(client):
+    authenticate(client)
+    assert client.put("/api/settings/aws?version=0", json=AWS).status_code == 200
+    assert client.post("/api/settings/agents/testing/test?version=0&aws_version=1").status_code == 409
+    del client.headers["x-csrf-token"]
+    assert client.post("/api/settings/agents/testing/test?version=0&aws_version=1").status_code == 403
+
+
+@patch("app.configuration.bedrock.boto3.Session")
+def test_assume_role_uses_temporary_credentials_and_checks_the_role_account(session):
+    role = "arn:aws:iam::123456789012:role/Moderniza"
+    config = AwsConfig(**{**AWS, "role_arn": role})
+    session.return_value.get_available_regions.return_value = ["us-east-2"]
+    sts = session.return_value.client.return_value
+    sts.assume_role.return_value = {"Credentials": {"AccessKeyId": "AK", "SecretAccessKey": "SK", "SessionToken": "ST"}}
+    sts.get_caller_identity.return_value = {"Account": AWS["account_id"]}
+    BedrockProvider(config, None)
+    assert sts.assume_role.call_args.kwargs["RoleArn"] == role
+    assert session.call_args.kwargs == {"region_name": "us-east-2", "aws_access_key_id": "AK",
+                                        "aws_secret_access_key": "SK", "aws_session_token": "ST"}
+    sts.get_caller_identity.return_value = {"Account": "000000000000"}
+    with pytest.raises(ProviderError, match="account"):
+        BedrockProvider(config, None)
+    sts.assume_role.side_effect = ClientError({"Error": {"Code": "AccessDenied"}}, "AssumeRole")
+    with pytest.raises(ProviderError, match="access"):
+        BedrockProvider(config, None)
+
+
+def make_provider():
+    provider = BedrockProvider.__new__(BedrockProvider)
+    provider.session = MagicMock()
+    return provider
+
+
+def test_probe_is_one_attempt_capped_and_sends_guardrail():
+    from app.configuration.bedrock import CLIENT_CONFIG
+    assert CLIENT_CONFIG.retries["total_max_attempts"] == 1
+    provider = make_provider()
+    runtime = provider.session.client.return_value
+    runtime.converse.return_value = {"output": {"message": {"content": [{"text": "OK"}]}}}
+    agent = AgentConfig(**{**AGENT, "max_tokens": 5000, "guardrail_id": "abc123", "guardrail_version": "2"})
+    provider.probe(agent)
+    assert provider.session.client.call_args.kwargs["config"] is CLIENT_CONFIG
+    request = runtime.converse.call_args.kwargs
+    assert request["inferenceConfig"] == {"maxTokens": 16}
+    assert request["guardrailConfig"] == {"guardrailIdentifier": "abc123", "guardrailVersion": "2"}
+    provider.probe(AgentConfig(**{**AGENT, "max_tokens": 4}))
+    assert runtime.converse.call_args.kwargs["inferenceConfig"] == {"maxTokens": 4}
+    assert "guardrailConfig" not in runtime.converse.call_args.kwargs
+
+
+@pytest.mark.parametrize("code,operation,reason", [
+    ("ExpiredTokenException", "Converse", "credentials"), ("InvalidSignatureException", "ListFoundationModels", "credentials"),
+    ("AccessDeniedException", "ListFoundationModels", "access"), ("AccessDeniedException", "Converse", "model_access"),
+    ("ValidationException", "Converse", "model"), ("ResourceNotFoundException", "Converse", "model"),
+    ("ThrottlingException", "Converse", "quota"), ("ServiceQuotaExceededException", "Converse", "quota"),
+    ("InternalServerException", "Converse", "aws_error"),
+])
+def test_aws_error_codes_map_to_reasons(code, operation, reason):
+    from app.configuration.bedrock import translate_errors
+    with pytest.raises(ProviderError, match=f"^{reason}$"):
+        with translate_errors():
+            raise ClientError({"Error": {"Code": code, "Message": "private"}}, operation)
+
+
+def test_transport_and_region_errors_map_to_reasons():
+    from botocore.exceptions import EndpointConnectionError, UnknownRegionError
+    from app.configuration.bedrock import translate_errors
+    for error, reason in ((EndpointConnectionError(endpoint_url="x"), "connection"), (TimeoutError(), "connection"),
+                          (UnknownRegionError(region_name="x", error_msg="x"), "region")):
+        with pytest.raises(ProviderError, match=f"^{reason}$"):
+            with translate_errors():
+                raise error
+
+
+def test_catalog_filters_inactive_orders_and_tolerates_missing_name():
+    provider = make_provider()
+    service = provider.session.client.return_value
+    service.list_foundation_models.return_value = {"modelSummaries": [
+        {"modelId": "z", "modelName": "Z", "modelLifecycle": {"status": "ACTIVE"}, "inferenceTypesSupported": ["INFERENCE_PROFILE"]},
+        {"modelId": "legacy", "modelName": "Old", "modelLifecycle": {"status": "LEGACY"}},
+        {"modelId": "a", "modelLifecycle": {"status": "ACTIVE"}, "inferenceTypesSupported": ["ON_DEMAND"]},
+    ]}
+    service.get_paginator.return_value.paginate.return_value = [{"inferenceProfileSummaries": [
+        {"inferenceProfileArn": "arn:b", "inferenceProfileName": "B", "status": "ACTIVE"},
+        {"inferenceProfileArn": "arn:old", "inferenceProfileName": "Old", "status": "INACTIVE"}]}]
+    result = provider.catalog()
+    assert result["models"] == [{"id": "a", "name": "a", "direct": True}, {"id": "z", "name": "Z", "direct": False}]
+    assert result["profiles"] == [{"id": "arn:b", "name": "B"}]
+    service.list_foundation_models.assert_called_once_with(byOutputModality="TEXT")
+
+
+@patch("app.configuration.bedrock.boto3.Session")
+def test_region_query_overrides_default_and_arn_model_is_accepted(session, client):
+    authenticate(client)
+    arn = "arn:aws:bedrock:us-east-2:123456789012:inference-profile/us.anthropic.claude-sonnet"
+    assert client.put("/api/settings/aws?version=0", json=AWS).status_code == 200
+    assert client.put("/api/settings/agents/testing?version=0", json={**AGENT, "model_id": arn}).status_code == 200
+    session.return_value.get_available_regions.return_value = ["us-east-2", "us-west-2"]
+    service = session.return_value.client.return_value
+    service.get_caller_identity.return_value = {"Account": AWS["account_id"]}
+    service.list_foundation_models.return_value = {"modelSummaries": []}
+    service.get_paginator.return_value.paginate.return_value = []
+    assert client.get("/api/settings/models?aws_version=1&region=us-west-2").status_code == 200
+    assert session.call_args.kwargs["region_name"] == "us-west-2"
+    assert client.get("/api/settings/models?aws_version=1&region=not a region").status_code == 422
+    service.converse.return_value = {"output": {"message": {"content": [{"text": "OK"}]}}}
+    assert client.post("/api/settings/agents/testing/test?version=1&aws_version=1").status_code == 200
+    assert service.converse.call_args.kwargs["modelId"] == arn

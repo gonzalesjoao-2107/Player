@@ -86,3 +86,40 @@ Verificação pela tela (2026-12-15, API local com SQLite e perfil `joaogonzales
 - REQ-14 / INV-9: resposta da API e banco só com perfil, papel, conta e região; sem campo de credencial.
 - Achado corrigido: região só com espaço em branco era enviada e recusada com 422; `Settings.tsx` agora apara o texto antes de enviar.
 - Configuração restaurada ao final (AWS v3, agente v3). Banco de teste: `%TEMP%\moderniza-local.db`, fora do repositório.
+
+## Code Review
+
+### 2026-12-15
+Code review complete. 1 decision-needed, 11 patch, 0 defer, 21 rejected. Alvo: diff de c11e296 até HEAD nos arquivos da história 1.2 (código do ChatGPT e desta sessão).
+
+- [x] [Review][Decision] (resolvido: opção a, virou patch aplicado) Restaurar prompt e escolher/digitar modelo sem teste automatizado — REQ-09 e REQ-10 só foram verificados à mão. Options: (a) adicionar jsdom e Testing Library ao vitest e testar o componente; (b) extrair a lógica pura (restaurar, values()) e testar sem DOM; (c) manter manual e cobrir no E2E do OKR-3. Recommended: (a) — a tabela de Verification pede "teste do frontend / tela" e acrescenta só dependências de desenvolvimento.
+- [x] [Review][Patch] Motivo da recusa de validação se perde (role_account_mismatch, token_limit, guardrail_pair aparecem como "Confira os campos") [backend/app/configuration/router.py:19-33, frontend/lib/settings.ts]
+- [x] [Review][Patch] Catálogo dá 500 se um modelo vier sem modelName (campo opcional na API) [backend/app/configuration/bedrock.py:80-84]
+- [x] [Review][Patch] Ramo de papel IAM (assume_role) sem teste do provedor [backend/app/configuration/bedrock.py:62-72]
+- [x] [Review][Patch] Lista de ferramentas por agente sem teste de ferramenta de outro agente nem duplicada [backend/app/configuration/router.py:93]
+- [x] [Review][Patch] 409 sem prova de que o valor salvo fica; salvamento idêntico sem teste [backend/app/configuration/router.py:54-68]
+- [x] [Review][Patch] Uma tentativa, 16 tokens e guardrail sem teste no cliente real [backend/app/configuration/bedrock.py:13,93-116]
+- [x] [Review][Patch] Mapeamento de causas de erro só amostrado uma vez por causa [backend/app/configuration/bedrock.py:25-50]
+- [x] [Review][Patch] Filtro do catálogo, ?region= e modelo por ARN sem teste [backend/app/configuration/bedrock.py:76-91]
+- [x] [Review][Patch] CSRF na rota /test e corrida de versão (IntegrityError) sem teste [backend/tests/test_configuration.py]
+- [x] [Review][Patch] Motivo aws_error sem texto na interface [frontend/lib/settings.ts:67-81]
+- [x] [Review][Patch] Indicador configurado/pendente só por cor [frontend/components/Settings.tsx:75]
+
+Aplicado em 2026-12-15: 12 correções. Backend 45 testes, frontend 15 testes (jsdom + Testing Library), tsc limpo.
+
+#### Rejected
+- Região livre por agente (low): REQ-08 exige região por agente e a SCP da AWS bloqueia outras.
+- JSON sem versão de esquema e linha inválida dando 500 (low): só ocorre após mudança futura de esquema.
+- Teste pago sem limite de taxa nem registro (low): rota só do Tech Lead, 16 tokens; consumo é do E02.
+- assume_role sem ExternalId e sessão fixa (low): endurecimento fora da 1.2.
+- 502 para todo erro e checagem de região em "bedrock" (low): sem dano comprovado.
+- Campos não aplicados (token_limit, cost_limit_brl, KB) (false): fora do escopo por decisão registrada.
+- Cosméticos (401 sem redirecionar, texto duplicado, Percent float) (low) e índice da migração (false: a chave composta cobre).
+- Classes do botocore ausentes (false): existem na versão fixada.
+- Campos do perfil de inferência ausentes (false): são obrigatórios na API.
+- "200" contra "200.00" (low): só cria versão extra se o usuário redigitar.
+- Papel extra vê Settings (false): só há 3 papéis.
+- Histórico com padrões atuais e código da 1.3 no diff (rejeitado): pertencem à revisão da 1.3.
+- 409 sem recarregar (low): a mensagem manda recarregar; recarregar sozinho descartaria a edição.
+- conftest compartilhado (low): infraestrutura de teste inofensiva.
+- Sem evidência de AWS real (false): verificação real nas Implementation Notes.

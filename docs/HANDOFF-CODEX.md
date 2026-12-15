@@ -19,11 +19,9 @@ Atualizado em 2026-12-15. Leia antes de agir e atualize ao terminar.
 
 ## Pendente na 1.2
 
-Os itens de tela (REQ-09 a REQ-14) foram verificados em 2026-12-15; o detalhe está no plano. Falta:
+Os itens de tela (REQ-09 a REQ-14) foram verificados em 2026-12-15 e a revisão (`bmad-code-review`) foi feita e aplicada: 12 correções, backend com 45 testes, frontend com 15 (jsdom + Testing Library em `frontend/components/Settings.test.tsx`). Falta:
 
-1. Revisão da história com `bmad-code-review` sobre a diferença da branch contra a `main`.
-2. Decidir se REQ-09 e REQ-10 ganham teste automatizado de componente. Hoje só há teste manual: o frontend não tem jsdom nem Testing Library.
-3. Com a revisão aprovada, abrir o PR de `feat/e01-s2-validacao` para a `main` (só com pedido do usuário).
+1. Com o usuário satisfeito, abrir o PR de `feat/e01-s2-validacao` para a `main` (só com pedido do usuário; a branch ainda não foi enviada ao remoto).
 
 ## Já provado
 
