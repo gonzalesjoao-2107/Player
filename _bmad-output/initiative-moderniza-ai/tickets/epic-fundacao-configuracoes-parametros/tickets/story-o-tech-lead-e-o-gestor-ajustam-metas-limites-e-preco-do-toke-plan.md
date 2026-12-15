@@ -74,7 +74,12 @@ Acrescentado: 5 testes de API e 4 de componente (`ParametersForm.test.tsx`). Res
 
 Observação (não é divergência): a tela envia números como texto e o servidor converte. Provado em teste e já verificado na tela real na 1.2.
 
-Pendente, não automatizado: conferir o fluxo do Gestor na tela real (95 para 96 e histórico), como foi feito na 1.2.
+Verificação pela tela (2026-12-15, API local com SQLite temporário, navegador via DevTools):
+- Gestor vê só "Metas e limites" (sem AWS nem agentes). Piso das regras 95 para 96: "Alterações salvas", versão 1.
+- Histórico: "v1 · gestor · 15/12/2026 18:43 · Regras de negócio / Piso · 95 → 96".
+- Piso 99 com bom 98: "Os níveis precisam crescer: piso, bom, excelente. (rules)"; nada foi salvo.
+- Arquiteto (por API): 403 na leitura, no histórico e na escrita.
+- Servidores parados e banco temporário apagado ao final.
 
 ## Review Triage Log
 
