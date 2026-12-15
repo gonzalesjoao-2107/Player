@@ -1,3 +1,10 @@
+import os
+
+# A suíte recria as tabelas a cada teste. Nunca apontar para o banco do ambiente.
+os.environ["MODERNIZA_DATABASE_URL"] = "sqlite+pysqlite:///:memory:"
+os.environ["MODERNIZA_SEED_USERS"] = ""
+os.environ["MODERNIZA_COOKIE_SECURE"] = "false"
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker

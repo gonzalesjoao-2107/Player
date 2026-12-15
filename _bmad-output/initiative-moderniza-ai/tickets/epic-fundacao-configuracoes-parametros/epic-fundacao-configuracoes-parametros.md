@@ -52,7 +52,7 @@ O Tech Lead e o Gestor entram na plataforma, testam um agente no Bedrock e alter
 - **E01-REQ-11 — Teste de conexão:** WHEN o Tech Lead pede o teste de conexão de um agente, a plataforma shall enviar um prompt simples e mostrar latência e resposta.
 - **E01-REQ-12 — Falha na conexão:** IF o teste de conexão falha, THEN a plataforma shall mostrar a causa (credencial, região ou acesso ao modelo).
 - **E01-REQ-13 — Configuração da AWS:** WHEN o Tech Lead salva a configuração da AWS, a plataforma shall guardar perfil ou papel, conta, região, máximo de ciclos e aprovação entre etapas.
-- **E01-REQ-14 — Credencial protegida:** WHEN a plataforma guarda uma credencial, ela shall cifrá-la e nunca devolvê-la à interface.
+- **E01-REQ-14 — Credencial não guardada:** WHEN o Tech Lead salva a configuração da AWS, a plataforma shall guardar só referência de perfil e papel, nunca chaves de acesso.
 - **E01-REQ-15 (OKR-1) (OKR-2) (OKR-3) — Metas e limites:** WHEN o Tech Lead ou o Gestor altera um limite de cobertura ou uma meta, a plataforma shall aplicar o novo valor nas próximas execuções.
 - **E01-REQ-16 — Outros parâmetros:** WHEN o Tech Lead ou o Gestor altera o limite de aplicações por banco, os valores de custo ou as faixas dos OKRs, a plataforma shall aplicar o novo valor.
 - **E01-REQ-17 — Histórico de parâmetros:** WHEN um parâmetro muda, a plataforma shall registrar quem mudou, quando, o valor anterior e o novo.
@@ -93,4 +93,7 @@ O Tech Lead e o Gestor entram na plataforma, testam um agente no Bedrock e alter
 
 - Decision: 2026-12-09, a base do login com papéis fica no E01 (AD-11) e o E03 fica com as aprovações, o aceite e o checklist. O PRD dizia que o E03 entregava o login; o PRD foi ajustado.
 - Decision: 2026-12-09, o E01 é o primeiro épico a ser construído.
+- Decision: 2026-12-15, o E01-REQ-14 deixa de pedir cifragem de credencial: o código guarda só referência de perfil e papel IAM e o SDK da AWS resolve as credenciais no servidor. O INV-9 segue valendo para tokens de repositório (E04).
+- Parked: 2026-12-15, história futura de chaves de acesso cifradas em repouso, só se o piloto precisar.
+- Decision: 2026-12-15, guardrail, base de conhecimento e limite de gasto por agente existem no código mas ficam fora do escopo do E01; o E02 decide se os adota.
 - Open question: versões exatas da stack, a fixar no início do E01 (ver a arquitetura, Explicitly deferred decisions; dono: arquitetura).

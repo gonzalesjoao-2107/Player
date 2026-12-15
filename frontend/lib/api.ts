@@ -6,16 +6,19 @@ export type Me = {
 };
 
 export class ApiError extends Error {
-  constructor(public status: number) {
+  constructor(public status: number, public code = "", public field = "") {
     super(`api ${status}`);
   }
 }
 
-async function call<T>(path: string, init: RequestInit = {}, csrf?: string): Promise<T> {
+export async function call<T>(path: string, init: RequestInit = {}, csrf?: string): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (csrf) headers["X-CSRF-Token"] = csrf;
   const res = await fetch(`/api${path}`, { ...init, headers, credentials: "same-origin" });
-  if (!res.ok) throw new ApiError(res.status);
+  if (!res.ok) {
+    const { detail } = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, typeof detail === "string" ? detail : detail?.code, detail?.field);
+  }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 

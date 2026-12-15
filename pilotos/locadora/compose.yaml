@@ -1,0 +1,41 @@
+name: moderniza-locadora
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: db_locadora
+      MYSQL_USER: piloto
+      MYSQL_PASSWORD: ${LOCADORA_TEST_PASSWORD:?execute o script do piloto}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    tmpfs:
+      - /var/lib/mysql
+    volumes:
+      - ./fonte/filmes.sql:/docker-entrypoint-initdb.d/01-filmes.sql:ro
+    networks: [isolada]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql --protocol=tcp -h 127.0.0.1 -u piloto db_locadora -e 'SELECT id FROM filmes LIMIT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 35
+    mem_limit: 1g
+
+  console:
+    build: .
+    image: moderniza-locadora-console:teste
+    environment:
+      MYSQL_PASSWORD: ${LOCADORA_TEST_PASSWORD:?execute o script do piloto}
+      DOTNET_EnableDiagnostics: "0"
+    networks: [isolada]
+    depends_on:
+      mysql: {condition: service_healthy}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 256m
+    cpus: 1
+    pids_limit: 96
+
+networks:
+  isolada:
+    internal: true
