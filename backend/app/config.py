@@ -1,0 +1,16 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="MODERNIZA_", env_file=".env", extra="ignore")
+
+    database_url: str = "sqlite+pysqlite:///:memory:"
+    redis_url: str = "redis://localhost:6379/0"
+    session_ttl_minutes: int = 480
+    cookie_secure: bool = False
+    # formato: usuario:papel:senha;usuario2:papel:senha
+    seed_users: str = ""
+
+
+def get_settings() -> Settings:
+    return Settings()
