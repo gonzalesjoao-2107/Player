@@ -70,7 +70,7 @@ Uma execução simulada passa pelos estados e reinicia sem perder o ponto.
 
 ## Notes
 
-- Decision: 2026-12-16, o E02 aplica os limites de tokens e custo e fixa as versões dos parâmetros por execução (reconciliação do E01, ações 1 e 2 da retrospectiva). O E04 roda antes, com o registro de execução mínimo do PRD, sem aplicar limite; o custo da Descoberta é acompanhado manualmente no piloto.
+- Decision: 2026-12-16, o E02 aplica os limites de tokens e custo e fixa as versões dos parâmetros por execução (reconciliação do E01, ações 1 e 2 da retrospectiva). O E04 roda antes, com o registro de execução mínimo do PRD e um teto simples de tokens e custo por execução (decisão do dono do produto); o E02 generaliza esse teto.
 - Decision: 2026-12-16, o épico não passa por UX nem por arquitetura própria: o protótipo já tem o dashboard e a história 2.1 define o formato do evento de estado no plano (ofertas recusadas pelo dono do produto, por velocidade).
 - Decision: 2026-12-16, fatiamento em 3 histórias: 2.1 execução simulada que sobrevive a reinício, 2.2 custos e limites aplicados, 2.3 painel.
 - Assumption: 2026-12-16, os três papéis veem o painel e os custos; só o Tech Lead cria, cancela e retoma execuções.
