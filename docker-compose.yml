@@ -30,6 +30,10 @@ services:
       MODERNIZA_REDIS_URL: redis://redis:6379/0
       MODERNIZA_SEED_USERS: ${MODERNIZA_SEED_USERS:-}
       MODERNIZA_COOKIE_SECURE: ${MODERNIZA_COOKIE_SECURE:-false}
+      MODERNIZA_SECRET_KEY: ${MODERNIZA_SECRET_KEY:-}
+      MODERNIZA_DATA_DIR: /data
+    volumes:
+      - appdata:/data
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -43,6 +47,8 @@ services:
     build: ./backend
     command: celery -A app.worker.celery_app worker --loglevel=info
     environment: *app-env
+    volumes:
+      - appdata:/data
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
@@ -69,3 +75,4 @@ services:
 
 volumes:
   pgdata:
+  appdata:

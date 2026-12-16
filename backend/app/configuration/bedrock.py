@@ -13,6 +13,10 @@ from app.configuration.schemas import AgentConfig, AwsConfig
 CLIENT_CONFIG = Config(connect_timeout=5, read_timeout=30, retries={"total_max_attempts": 1})
 
 
+# Documentos longos levam mais que o teste de conexão; ainda uma tentativa só.
+GENERATION_CONFIG = Config(connect_timeout=5, read_timeout=180, retries={"total_max_attempts": 1})
+
+
 class ProviderError(Exception):
     pass
 
@@ -20,6 +24,7 @@ class ProviderError(Exception):
 class ModelProvider(Protocol):
     def catalog(self) -> dict: ...
     def probe(self, agent: AgentConfig) -> dict: ...
+    def converse(self, agent: AgentConfig, system: str, user: str) -> dict: ...
 
 
 @contextmanager
@@ -114,3 +119,31 @@ class BedrockProvider:
         usage = result.get("usage", {})
         return {"response": reply, "latency_ms": latency,
                 "input_tokens": usage.get("inputTokens"), "output_tokens": usage.get("outputTokens")}
+
+    def converse(self, agent: AgentConfig, system: str, user: str) -> dict:
+        """Uma chamada de inferência, sem nova tentativa. Devolve texto, tokens e o motivo de parada."""
+        request = {
+            "modelId": agent.model_id,
+            "system": [{"text": system}],
+            "messages": [{"role": "user", "content": [{"text": user}]}],
+            "inferenceConfig": {"maxTokens": agent.max_tokens},
+        }
+        if agent.temperature is not None:
+            request["inferenceConfig"]["temperature"] = agent.temperature
+        if agent.top_p is not None:
+            request["inferenceConfig"]["topP"] = agent.top_p
+        if agent.guardrail_id:
+            request["guardrailConfig"] = {
+                "guardrailIdentifier": agent.guardrail_id, "guardrailVersion": agent.guardrail_version,
+            }
+        with translate_errors():
+            runtime = self.session.client("bedrock-runtime", config=GENERATION_CONFIG)
+            result = runtime.converse(**request)
+        if result.get("stopReason") in {"guardrail_intervened", "content_filtered"}:
+            raise ProviderError("blocked")
+        blocks = result.get("output", {}).get("message", {}).get("content", [])
+        usage = result.get("usage", {})
+        return {"text": "".join(block.get("text", "") for block in blocks),
+                "input_tokens": int(usage.get("inputTokens") or 0),
+                "output_tokens": int(usage.get("outputTokens") or 0),
+                "stop_reason": result.get("stopReason", "")}

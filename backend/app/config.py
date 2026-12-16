@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     # formato: usuario:papel:senha;usuario2:papel:senha
     seed_users: str = ""
+    # Chave Fernet (base64 de 32 bytes) que cifra tokens de repositório (INV-9).
+    secret_key: str = ""
+    data_dir: str = "data"
+    # Roda a Descoberta na própria requisição, sem fila (desenvolvimento e testes).
+    discovery_inline: bool = False
 
 
 def get_settings() -> Settings:

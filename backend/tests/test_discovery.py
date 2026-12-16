@@ -1,0 +1,443 @@
+import io
+import subprocess
+import zipfile
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from cryptography.fernet import Fernet
+from sqlalchemy import select
+
+from app.configuration.bedrock import ProviderError
+from app.db import SessionLocal
+from app.discovery import ingest, runner
+from app.discovery import models as m
+
+SAMPLE = Path(__file__).parent / "fixtures" / "legacy-sample"
+AGENT = {"name": "Descoberta", "description": "Mapeia o legado", "model_id": "sample.model",
+         "system_prompt": "Você é o Agente de Descoberta.", "cost_limit_brl": "100", "tools": ["read_source"],
+         "max_tokens": 100, "token_limit": 100000}
+ARCH = "## Stack atual\n.NET Framework 4.7.2 + MySQL\n## Regras de negócio\n- RN-001 filme alugado não é excluído\n- RN-002 título obrigatório\n- RN-003 cópias não negativas\n"
+STORIES_ALL = "### História 1 — Excluir filme\nRegras: RN-001, RN-002, RN-003\n"
+STORIES_PARTIAL = "### História 1 — Excluir filme\nRegras: RN-001\n"
+
+
+class FakeProvider:
+    def __init__(self, stories=STORIES_ALL, arch=ARCH, tokens=(1000, 500), stop="end_turn", fail=None):
+        self.calls, self.stories, self.arch, self.tokens, self.stop, self.fail = [], stories, arch, tokens, stop, fail
+
+    def converse(self, agent, system, user):
+        self.calls.append({"system": system, "user": user})
+        if self.fail:
+            raise ProviderError(self.fail)
+        text = self.stories if "produza HISTORIAS.md" in user else self.arch
+        return {"text": text, "input_tokens": self.tokens[0], "output_tokens": self.tokens[1], "stop_reason": self.stop}
+
+
+@pytest.fixture(autouse=True)
+def env(monkeypatch, tmp_path):
+    monkeypatch.setenv("MODERNIZA_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("MODERNIZA_DISCOVERY_INLINE", "true")
+    monkeypatch.setenv("MODERNIZA_SECRET_KEY", Fernet.generate_key().decode())
+
+
+@pytest.fixture()
+def provider(monkeypatch):
+    fake = FakeProvider()
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: fake)
+    return fake
+
+
+def login(client, user="ana", password="s1"):
+    r = client.post("/api/auth/login", json={"username": user, "password": password})
+    client.headers["x-csrf-token"] = r.json()["csrf_token"]
+
+
+def configure(client, agent=None, params=None):
+    login(client)
+    assert client.put("/api/settings/agents/discovery?version=0", json={**AGENT, **(agent or {})}).status_code == 200
+    if params:
+        assert client.put("/api/settings/parameters?version=0", json=params).status_code == 200
+
+
+PRICES = {"prices": [{"model_id": "sample.model", "input_usd": "3", "output_usd": "15"}], "usd_brl": "5"}
+
+
+def sample_zip(extra=None) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for path in SAMPLE.rglob("*"):
+            if path.is_file():
+                z.write(path, path.relative_to(SAMPLE).as_posix())
+        for name, data in (extra or {}).items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+def zip_project(client, **body):
+    r = client.post("/api/projects", json={"name": "Locadora", "source_kind": "zip", **body})
+    assert r.status_code == 201, r.text
+    pid = r.json()["id"]
+    r = client.post(f"/api/projects/{pid}/source", content=sample_zip())
+    assert r.status_code == 200, r.text
+    return pid
+
+
+def test_zip_to_documents_with_metric_and_dotnet_target(client, provider):
+    configure(client, params=PRICES)
+    pid = zip_project(client)
+    body = client.post(f"/api/projects/{pid}/discover").json()
+    assert body["status"] == "discovered" and body["discovery"]["round"] == 1
+    assert (body["discovery"]["rules_total"], body["discovery"]["rules_linked"]) == (3, 3)
+    arch = client.get(f"/api/projects/{pid}/artifacts/ARQUITETURA.md").json()
+    assert arch["version"] == 1 and ".NET 10" in arch["content"] and len(arch["sha256"]) == 64
+    assert client.get(f"/api/projects/{pid}/artifacts/HISTORIAS.md").json()["version"] == 1
+    # o binário e a pasta bin nunca vão ao modelo
+    sent = provider.calls[0]["user"]
+    assert "FilmeDAO.cs" in sent and "Locadora.exe" not in sent and "MZ" not in sent
+
+
+def test_metric_counts_unlinked_rules(client, monkeypatch):
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: FakeProvider(stories=STORIES_PARTIAL))
+    configure(client)
+    pid = zip_project(client)
+    d = client.post(f"/api/projects/{pid}/discover").json()["discovery"]
+    assert (d["rules_total"], d["rules_linked"]) == (3, 1)
+
+
+def test_database_target_and_volumetry_in_prompt(client, provider):
+    configure(client)
+    pid = zip_project(client, volumetry={"transactions_per_second": 50, "records": "filmes: 2M"})
+    client.post(f"/api/projects/{pid}/discover")
+    assert "50" in provider.calls[0]["user"] and "filmes: 2M" in provider.calls[0]["user"]
+    assert "Banco alvo" in provider.calls[0]["user"] and "De -> Para" in provider.calls[0]["user"]
+
+
+def test_missing_volumetry_asks_for_a_marked_estimate(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    client.post(f"/api/projects/{pid}/discover")
+    assert "não informou a volumetria" in provider.calls[0]["user"] and "suposição" in provider.calls[0]["user"]
+
+
+def test_ingestion_failures_keep_project_created(client):
+    configure(client)
+    pid = client.post("/api/projects", json={"name": "x", "source_kind": "zip"}).json()["id"]
+    r = client.post(f"/api/projects/{pid}/source", content=b"not a zip")
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "zip_corrupt"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("../evil.txt", "x")
+    r = client.post(f"/api/projects/{pid}/source", content=buf.getvalue())
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "zip_unsafe"
+    project = client.get(f"/api/projects/{pid}").json()
+    assert project["status"] == "created" and project["source_ready"] is False
+    assert client.post(f"/api/projects/{pid}/discover").status_code == 409
+
+
+def test_git_clone_is_read_only_and_token_stays_out_of_the_command(client, monkeypatch):
+    configure(client)
+    seen = {}
+
+    def fake_run(command, env, **kwargs):
+        seen["command"], seen["env"] = command, env
+        dest = Path(command[-1])
+        (dest / ".git").mkdir(parents=True)
+        (dest / ".git" / "pack").write_text("x")
+        (dest / ".git" / "pack").chmod(0o444)
+        (dest / "A.cs").write_text("class A {}")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    r = client.post("/api/projects", json={"name": "g", "source_kind": "git", "branch": "main", "token": "ghp_secret",
+                                           "repo_url": "https://github.com/acme/legacy"})
+    assert r.status_code == 201 and "ghp_secret" not in r.text and r.json()["has_token"] is True
+    pid = r.json()["id"]
+    assert client.post(f"/api/projects/{pid}/source").json()["source_ready"] is True
+    assert "ghp_secret" not in " ".join(seen["command"]) and "--depth" in seen["command"]
+    assert "Authorization" in seen["env"]["GIT_CONFIG_VALUE_0"]
+    assert not (Path(ingest.__file__).parent / ".git").exists() and not any(Path(seen["command"][-1]).glob(".git"))
+
+
+def test_git_invalid_credential_reports_cause(client, monkeypatch):
+    configure(client)
+    monkeypatch.setattr(ingest.subprocess, "run", lambda c, **k: subprocess.CompletedProcess(
+        c, 128, "", "fatal: Authentication failed for 'https://github.com/acme/legacy'"))
+    pid = client.post("/api/projects", json={"name": "g", "source_kind": "git", "token": "ghp_x",
+                                             "repo_url": "https://github.com/acme/legacy"}).json()["id"]
+    r = client.post(f"/api/projects/{pid}/source")
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "git_auth" and "ghp_x" not in r.text
+    assert client.get(f"/api/projects/{pid}").json()["status"] == "created"
+    assert client.post("/api/projects", json={"name": "g", "source_kind": "git",
+                                              "repo_url": "http://insecure/x"}).status_code == 422
+
+
+def test_token_is_encrypted_and_never_returned(client, monkeypatch):
+    configure(client)
+    pid = client.post("/api/projects", json={"name": "g", "source_kind": "git", "token": "ghp_secret",
+                                             "repo_url": "https://github.com/acme/legacy"}).json()["id"]
+    for path in ("", f"/{pid}"):
+        assert "ghp_secret" not in client.get("/api/projects" + path).text
+    with SessionLocal() as db:
+        stored = db.get(m.Project, pid).token_enc
+    assert stored and "ghp_secret" not in stored
+    monkeypatch.setenv("MODERNIZA_SECRET_KEY", "")
+    r = client.post("/api/projects", json={"name": "h", "source_kind": "git", "token": "ghp_secret",
+                                           "repo_url": "https://github.com/acme/legacy"})
+    assert r.status_code == 503 and "ghp_secret" not in r.text
+    bad = client.post("/api/projects", json={"name": "h", "source_kind": "git", "token": "ghp_secret",
+                                             "repo_url": "https://github.com/acme/legacy", "extra": 1})
+    assert bad.status_code == 422 and "ghp_secret" not in bad.text
+
+
+def test_edit_keeps_previous_version_and_roles(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    client.post(f"/api/projects/{pid}/discover")
+    path = f"/api/projects/{pid}/artifacts/ARQUITETURA.md"
+    login(client, "beto", "s2")
+    r = client.put(path, json={"content": "# editado", "base_version": 1})
+    assert r.status_code == 200 and r.json()["version"] == 2 and r.json()["author"] == "beto"
+    assert client.put(path, json={"content": "# de novo", "base_version": 1}).status_code == 409
+    assert [v["version"] for v in client.get(path + "/versions").json()] == [2, 1]
+    assert ".NET" in client.get(path + "?version=1").json()["content"]
+    login(client, "caio", "s3")
+    assert client.get(path).status_code == 200
+    assert client.put(path, json={"content": "x", "base_version": 2}).status_code == 403
+    assert client.post(f"/api/projects/{pid}/reject", json={"comment": "x"}).status_code == 403
+    assert client.post("/api/projects", json={"name": "z", "source_kind": "zip"}).status_code == 403
+    client.cookies.clear()
+    assert client.get("/api/projects").status_code == 401
+
+
+def test_rejection_runs_again_with_comment_and_history_without_correction_cycle(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    client.post(f"/api/projects/{pid}/discover")
+    assert client.post(f"/api/projects/{pid}/reject", json={"comment": ""}).status_code == 422
+    login(client, "beto", "s2")
+    body = client.post(f"/api/projects/{pid}/reject", json={"comment": "Faltou o módulo de cobrança"}).json()
+    assert body["discovery"]["round"] == 2 and body["status"] == "discovered" and body["correction_cycles"] == 0
+    second = provider.calls[2]["user"]
+    assert "Faltou o módulo de cobrança" in second and "Versão anterior de ARQUITETURA.md" in second
+    assert client.get(f"/api/projects/{pid}/artifacts/ARQUITETURA.md").json()["version"] == 2
+    assert client.get(f"/api/projects/{pid}/artifacts/ARQUITETURA.md?version=1").status_code == 200
+
+
+def test_usage_per_call_with_price_and_without(client, provider):
+    configure(client, params=PRICES)
+    pid = zip_project(client)
+    client.post(f"/api/projects/{pid}/discover")
+    rows = client.get(f"/api/projects/{pid}/usage").json()
+    assert len(rows) == 2 and rows[0]["input_tokens"] == 1000 and rows[0]["output_tokens"] == 500
+    # (1000/1000*3 + 500/1000*15) * 5 = 52,5
+    assert Decimal(rows[0]["cost_brl"]) == Decimal("52.5") and Decimal(rows[0]["usd_brl"]) == 5
+    usage = client.get(f"/api/projects/{pid}").json()["discovery"]["usage"]
+    assert usage["calls"] == 2 and Decimal(usage["cost_brl"]) == Decimal("105")
+
+
+def test_usage_without_price_records_tokens_only(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    client.post(f"/api/projects/{pid}/discover")
+    rows = client.get(f"/api/projects/{pid}/usage").json()
+    assert rows[0]["cost_brl"] is None and rows[0]["input_tokens"] == 1000
+
+
+def test_token_limit_interrupts_and_discards_partial_documents(client, monkeypatch):
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: FakeProvider(tokens=(600, 600)))
+    configure(client, agent={"token_limit": 1000})
+    pid = zip_project(client)
+    body = client.post(f"/api/projects/{pid}/discover").json()
+    d = body["discovery"]
+    assert body["status"] == "stopped" and d["stop_reason"] == "limit_tokens"
+    assert d["detail"]["consumed"]["tokens"] == 1200 and d["detail"]["limits"]["tokens"] == 1000
+    assert body["artifacts"] == [] and d["usage"]["calls"] == 1
+
+
+def test_cost_limit_interrupts(client, monkeypatch):
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: FakeProvider())
+    configure(client, agent={"cost_limit_brl": "50"}, params=PRICES)
+    pid = zip_project(client)
+    body = client.post(f"/api/projects/{pid}/discover").json()
+    assert body["status"] == "stopped" and body["discovery"]["stop_reason"] == "limit_cost"
+    assert body["discovery"]["detail"]["limits"]["cost_brl"] == "50.00000000" or \
+        Decimal(body["discovery"]["detail"]["limits"]["cost_brl"]) == 50
+
+
+def test_cost_limit_ignored_without_price(client, provider):
+    configure(client, agent={"cost_limit_brl": "0.01"})
+    pid = zip_project(client)
+    assert client.post(f"/api/projects/{pid}/discover").json()["status"] == "discovered"
+
+
+def test_provider_failure_and_truncated_output(client, monkeypatch):
+    configure(client)
+    pid = zip_project(client)
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: FakeProvider(fail="quota"))
+    body = client.post(f"/api/projects/{pid}/discover").json()
+    assert body["status"] == "failed" and body["discovery"]["stop_reason"] == "quota"
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: FakeProvider(stop="max_tokens"))
+    body = client.post(f"/api/projects/{pid}/discover").json()
+    assert body["status"] == "failed" and body["discovery"]["stop_reason"] == "output_truncated"
+    assert body["discovery"]["round"] == 2 and body["artifacts"] == []
+
+
+def test_requires_agent_and_source(client, provider):
+    login(client)
+    pid = zip_project(client)
+    assert client.post(f"/api/projects/{pid}/discover").json()["detail"] == "configure_agent"
+    other = client.post("/api/projects", json={"name": "o", "source_kind": "zip"}).json()["id"]
+    assert client.post(f"/api/projects/{other}/discover").status_code == 409
+
+
+def test_runs_pin_agent_and_parameter_versions(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    d = client.post(f"/api/projects/{pid}/discover").json()["discovery"]
+    assert d["agent_version"] == 1 and d["parameters_version"] == 0
+
+
+def test_select_files_skips_build_output_binaries_and_oversize(tmp_path):
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "x.cs").write_text("class X {}")
+    (tmp_path / "packages").mkdir()
+    (tmp_path / "packages" / "y.cs").write_text("class Y {}")
+    (tmp_path / "Real.cs").write_text("class R {}")
+    (tmp_path / "App.csproj").write_text("<TargetFrameworkVersion>v4.6.1</TargetFrameworkVersion>")
+    (tmp_path / "bad.cs").write_bytes(b"\0\0binary")
+    (tmp_path / "huge.sql").write_text("a" * (ingest.MAX_FILE_BYTES + 1))
+    (tmp_path / "logo.png").write_bytes(b"png")
+    sel = ingest.select_files(tmp_path)
+    assert {p for p, _ in sel.files} == {"Real.cs", "App.csproj"} and sel.dotnet_framework is True
+    reasons = " ".join(sel.skipped)
+    assert "bad.cs (binário)" in reasons and "huge.sql (grande demais)" in reasons and "logo.png" in reasons
+    assert "bin/x.cs" not in reasons  # pastas ignoradas nem entram na lista
+
+
+def test_select_files_respects_budget_and_file_count(tmp_path):
+    for i in range(310):
+        (tmp_path / f"f{i:03}.cs").write_text("x" * 10)
+    sel = ingest.select_files(tmp_path)
+    assert len(sel.files) == ingest.MAX_SELECTED_FILES and sel.skipped
+    small = ingest.select_files(tmp_path, budget_bytes=35)
+    assert len(small.files) == 3 and "limite de contexto" in small.skipped[-1]
+
+
+def test_skipped_files_are_recorded_on_the_round(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    d = client.post(f"/api/projects/{pid}/discover").json()["discovery"]
+    assert d["skipped_files"] == []  # o legado de exemplo cabe inteiro no contexto
+
+
+def test_documents_lose_the_code_fence_models_add(client, monkeypatch):
+    fenced = FakeProvider(arch="```markdown\n" + ARCH + "```", stories="```\n" + STORIES_ALL + "```")
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: fenced)
+    configure(client)
+    pid = zip_project(client)
+    client.post(f"/api/projects/{pid}/discover")
+    for name in ("ARQUITETURA.md", "HISTORIAS.md"):
+        assert "```" not in client.get(f"/api/projects/{pid}/artifacts/{name}").json()["content"]
+
+
+def test_no_text_inside_the_context_fails_instead_of_guessing(client, provider):
+    configure(client, agent={"max_tokens": 600, "token_limit": 1000})
+    pid = zip_project(client)
+    body = client.post(f"/api/projects/{pid}/discover").json()
+    assert body["status"] == "failed" and body["discovery"]["stop_reason"] == "no_source_files"
+    assert provider.calls == [] and body["artifacts"] == []
+
+
+def test_finishing_past_the_limit_is_flagged(client, monkeypatch):
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: FakeProvider(tokens=(300, 100)))
+    configure(client, agent={"token_limit": 700})
+    pid = zip_project(client)
+    d = client.post(f"/api/projects/{pid}/discover").json()["discovery"]
+    assert d["status"] == "discovered" and d["detail"]["over_limit"] is True
+
+
+def test_converse_sends_the_agent_settings_and_returns_usage():
+    from unittest.mock import MagicMock
+    from app.configuration.bedrock import BedrockProvider
+    from app.configuration.schemas import AgentConfig
+
+    provider = BedrockProvider.__new__(BedrockProvider)
+    provider.session = MagicMock()
+    runtime = provider.session.client.return_value
+    runtime.converse.return_value = {"output": {"message": {"content": [{"text": "doc"}]}},
+                                     "usage": {"inputTokens": 7, "outputTokens": 3}, "stopReason": "end_turn"}
+    agent = AgentConfig.model_validate({**AGENT, "temperature": 0.2, "guardrail_id": "abc", "guardrail_version": "1"})
+    result = provider.converse(agent, "sistema", "usuário")
+    assert result == {"text": "doc", "input_tokens": 7, "output_tokens": 3, "stop_reason": "end_turn"}
+    request = runtime.converse.call_args.kwargs
+    assert request["system"] == [{"text": "sistema"}] and request["inferenceConfig"]["maxTokens"] == 100
+    assert request["inferenceConfig"]["temperature"] == 0.2 and request["guardrailConfig"]["guardrailVersion"] == "1"
+
+
+def test_zip_with_absolute_or_failed_reingest_keeps_the_previous_source(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("C:/Windows/evil.txt", "x")
+        z.writestr("/etc/evil.txt", "x")
+    r = client.post(f"/api/projects/{pid}/source", content=buf.getvalue())
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "zip_unsafe"
+    # a fonte anterior continua utilizável
+    assert client.post(f"/api/projects/{pid}/discover").json()["status"] == "discovered"
+
+
+def test_rerun_budget_discounts_the_previous_documents(client, monkeypatch):
+    seen = {}
+
+    class Spy(FakeProvider):
+        def converse(self, agent, system, user):
+            seen.setdefault("sizes", []).append(len(user))
+            return super().converse(agent, system, user)
+
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: Spy(arch=ARCH + "x" * 3000))
+    configure(client)
+    pid = zip_project(client)
+    client.post(f"/api/projects/{pid}/discover")
+    client.post(f"/api/projects/{pid}/reject", json={"comment": "mais detalhe"})
+    assert seen["sizes"][2] > seen["sizes"][0]  # a segunda rodada leva os documentos anteriores
+
+
+def test_cuts_are_written_into_the_document_and_the_prompt(client, provider, monkeypatch):
+    from app.discovery import ingest as ing
+    monkeypatch.setattr(ing, "MAX_SELECTED_FILES", 1)
+    configure(client)
+    pid = zip_project(client)
+    client.post(f"/api/projects/{pid}/discover")
+    doc = client.get(f"/api/projects/{pid}/artifacts/ARQUITETURA.md").json()["content"]
+    assert "## Arquivos fora do contexto" in doc and "limite de contexto" in doc
+    assert "ficaram de fora do contexto" in provider.calls[0]["user"]
+
+
+def test_empty_model_output_fails_the_round(client, monkeypatch):
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: FakeProvider(arch="   "))
+    configure(client)
+    pid = zip_project(client)
+    body = client.post(f"/api/projects/{pid}/discover").json()
+    assert body["status"] == "failed" and body["discovery"]["stop_reason"] == "empty_output" and body["artifacts"] == []
+
+
+def test_queue_failure_does_not_leave_the_project_stuck(client, monkeypatch):
+    monkeypatch.setenv("MODERNIZA_DISCOVERY_INLINE", "false")
+    import app.worker as worker
+    monkeypatch.setattr(worker.celery_app, "send_task", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
+    configure(client)
+    pid = zip_project(client)
+    assert client.post(f"/api/projects/{pid}/discover").status_code == 503
+    assert client.get(f"/api/projects/{pid}").json()["status"] == "failed"
+
+
+def test_framework_detection_covers_multi_target_and_not_net10(tmp_path):
+    def detect(xml):
+        (tmp_path / "A.csproj").write_text(xml)
+        return ingest.select_files(tmp_path).dotnet_framework
+    assert detect("<TargetFrameworks>net48;net8.0</TargetFrameworks>") is True
+    assert detect("<TargetFramework>net10.0</TargetFramework>") is False
+    assert detect("<TargetFramework>net6.0</TargetFramework>") is False
+    assert detect("<TargetFramework>net48</TargetFramework>") is True
