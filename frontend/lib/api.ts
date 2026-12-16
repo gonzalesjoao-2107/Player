@@ -22,6 +22,18 @@ export async function call<T>(path: string, init: RequestInit = {}, csrf?: strin
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
+export async function upload<T>(path: string, body: Blob, csrf: string): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: "POST", body, credentials: "same-origin",
+    headers: { "Content-Type": "application/zip", "X-CSRF-Token": csrf },
+  });
+  if (!res.ok) {
+    const { detail } = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, typeof detail === "string" ? detail : detail?.code, detail?.field);
+  }
+  return (await res.json()) as T;
+}
+
 export const api = {
   me: () => call<Me>("/auth/me"),
   login: (username: string, password: string) =>

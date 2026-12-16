@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db import Base, engine, get_db
 from app.identity import models  # noqa: F401
+from app.discovery import models as discovery_models  # noqa: F401
 from app.identity.seed import seed_users
 from app.main import app
 

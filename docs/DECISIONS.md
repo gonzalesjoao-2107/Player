@@ -20,3 +20,17 @@ Fonte: `ConversaChat.docx`, diagramas `item2.png` (Moderniza.AI 2.0) e `item5.pn
 - **Aproveitar no MVP.** A matriz de controles (segregação de funções, segredos, egress, auditoria) como checklist do E02 e do E03. A regra "o agente recomenda, um mecanismo externo autoriza" nos requisitos do E03, já coerente com AD-4 e AD-7.
 - **Fase 2 (mainframe).** Usar o AWS Transform como motor e o Moderniza.AI como orquestração e governança. Os testes de equivalência (golden master, COMP-3, EBCDIC, arredondamento decimal) entram como critério da fase 2.
 - **Impacto na história 1.2.** Nenhum. A configuração dos 4 agentes, da AWS e o teste de conexão valem nos dois caminhos.
+
+## Descoberta · história 4.1 (2026-12-16)
+
+- **Fatia.** Módulo `backend/app/discovery`: ingestão (.zip ou Git raso), Agente de Descoberta pela interface `ModelProvider` (`converse`), artefatos versionados com hash (`ArtifactStore` em disco), rodadas, uso por chamada e teto simples. Tela mínima em `frontend/components/Discovery.tsx`.
+- **Ingestão.** O .zip é extraído sem caminho fora da pasta, sem link simbólico e com limites de tamanho. O Git roda com `--depth 1`, https apenas, sem hooks; o token vai por variável de ambiente (`http.extraHeader`), nunca na URL nem nos argumentos. O `.git` é removido depois do clone (no Windows exige chmod nos arquivos).
+- **Contexto.** Até 5 MB e 300 arquivos de texto, escolhidos por prioridade; `bin`, `obj`, `packages`, binários e arquivos acima de 200 KB ficam de fora, e a lista de cortes fica na rodada. O orçamento de texto também respeita o limite de tokens do agente (`token_limit − 2 × max_tokens`, 3 bytes por token). Sem nenhum arquivo dentro do contexto a rodada falha (`no_source_files`) em vez de inventar.
+- **Teto (E04-REQ-22).** O acumulado de tokens e de custo (só com preço e câmbio) é conferido antes de cada chamada e depois da primeira. A segunda chamada pode passar do limite; nesse caso a rodada termina e marca `over_limit`. Limite atingido antes disso interrompe e não grava documentos parciais. Limites vêm do agente `discovery` do E01.
+- **Versões por rodada.** Cada rodada guarda a versão do agente e dos parâmetros que usou. O E02 generaliza.
+- **Token de repositório (INV-9).** Cifrado com Fernet; a chave é `MODERNIZA_SECRET_KEY` (ambiente, nunca no banco). Sem chave o servidor recusa token (503). A API devolve só `has_token`.
+- **Papéis.** Criar, ler o legado e rodar: Tech Lead. Editar documentos e rejeitar: Tech Lead e Arquiteto. Ver: os três.
+- **Rejeição (INV-31).** Abre outra rodada com o comentário e as versões anteriores; `correction_cycles` não muda.
+- **Plataforma alvo (INV-32).** Se um `.csproj` aponta .NET Framework, o servidor garante a seção do .NET 10 no ARQUITETURA.md, mesmo que o modelo a esqueça.
+- **Execução.** Em produção a rodada vai para a fila (Celery, `moderniza.discovery.run`); `MODERNIZA_DISCOVERY_INLINE=true` roda na própria requisição (desenvolvimento e testes). Estado mínimo do projeto: criado, descobrindo, descoberta pronta, interrompido, falhou. A máquina de estados e a retomada são do E02.
+- **Verificação real (2026-12-16).** Legado `gonzalesjoao-2107/locadora`, Git raso, Bedrock `amazon.nova-lite-v1:0` em us-east-2, PostgreSQL 16.2 sem Docker: ARQUITETURA.md e HISTORIAS.md gerados, 4 a 5 regras RN ligadas, ~12 mil tokens por rodada, custo de centavos de real. Qualidade do Nova Lite é modesta (mapa de dependências raso, texto às vezes repetido); a escolha do modelo é do Tech Lead na configuração do agente.

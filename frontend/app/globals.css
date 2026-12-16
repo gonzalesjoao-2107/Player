@@ -82,3 +82,8 @@ button:disabled{opacity:.56;cursor:default}
   .seg button{padding:6px}
   .prefs{font-size:13px}
 }
+.views{display:flex;gap:8px;max-width:1080px;margin:16px auto 0;padding:0 22px}
+.views button{padding:7px 14px;background:var(--panel);border:1px solid var(--line);border-radius:7px}
+.views button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.workspace nav button small{display:block;font-size:11px;opacity:.8}
+.workspace nav button.secondary{justify-content:center}
