@@ -65,7 +65,7 @@ Sem retrospectiva anterior: este é o primeiro épico, então não havia itens a
 | --- | --- | --- | --- |
 | 1 | Reconciliar o épico: REQ-15, 16 e 19 passam a "guardar e expor o valor vigente"; "aplicar" fica no E02 | Sofia (`bmad-agent-po`) | Spec reconciliation — proposta |
 | 2 | Conferir se o E02 tem requisitos para aplicar metas (OKR), limites de tokens e custo, preço do token e câmbio, e para fixar a versão dos parâmetros por execução (`docs/DECISIONS.md`). Hoje só o INV-11 cita o limite | Sofia | Spec reconciliation — proposta |
-| 3 | Rodar `docker compose up --build` com o Docker Desktop ligado, salvar uma configuração e conferir a migração `0002` no PostgreSQL | Tech Lead | Verificação adiada |
+| 3 | Migração `0002` no PostgreSQL: **verificada em 2026-12-16** com PostgreSQL 16.2 sem Docker (`pgserver`): `alembic upgrade head`, AWS, agente e parâmetros salvos (v1), 409 na versão antiga e histórico lido. Resta só o `docker compose up --build` completo (worker, Redis e PostgreSQL 18) | Tech Lead | Verificado em parte |
 | 4 | ~~Conferir no navegador a troca de idioma, de tema e a persistência após recarregar~~ Feito em 2026-12-16: PT→EN e claro→escuro trocaram sem recarregar (marcador em memória mantido) e persistiram após recarregar (`localStorage`) | Tech Lead | Verificado |
 | 5 | Construir o E02 já pelo fluxo `bmad-build` (plano antes do código), sem código prévio fora do BMAD | Equipe | Processo |
 | 6 | Marcar as histórias 1.1, 1.2 e 1.3 como concluídas quando 3 e 4 passarem | Sofia | Fechamento |
@@ -96,4 +96,6 @@ Os 19 REQ têm teste ou verificação registrada; INV-9 e INV-16 estão cobertos
 
 ## Atualização de 2026-12-16
 
-- Ação 4 verificada no navegador (idioma e tema). Ficou só a ação 3, o PostgreSQL com a migração `0002`. O Docker Desktop não sobe por falta de memória (19,8 GB de RAM, 2,4 GB livres, WSL2 em uso). Alternativa sem Docker proposta ao usuário: PostgreSQL nativo ou binário embutido, dependendo da escolha dele.
+- Ação 4 verificada no navegador (idioma e tema).
+- Ação 3 verificada em parte: o Docker Desktop não sobe com a memória livre do notebook (19,8 GB de RAM, 2,4 GB livres). A migração `0002` e as rotas de configuração rodaram num PostgreSQL 16.2 sem Docker. Foi criado `~/.wslconfig` (`memory=4GB`, `processors=2`, `swap=2GB`), que vale após `wsl --shutdown`. Falta rodar o `docker compose up --build` completo (PostgreSQL 18, Redis e worker) quando o Docker subir.
+- Veredito: sem mudança (aceito com itens abertos). Os itens restantes são o `compose up` completo (ação 3) e as ações 1, 2 e 6 (Sofia).
