@@ -65,11 +65,15 @@ O Tech Lead e o Arquiteto aprovam, com base em documentos gerados a partir de um
 - **E04-REQ-15 — Registro do banco mantido:** WHERE a estratégia mantém o banco legado, a plataforma shall registrar cada aplicação envolvida e o banco que ela usa.
 - **E04-REQ-16 — Rejeição:** WHEN a Descoberta recebe a rejeição de um aprovador com comentário, a plataforma shall rodar a Descoberta de novo com o comentário e o histórico anterior.
 
+- **E04-REQ-21 — Registro mínimo da execução:** WHEN o Agente de Descoberta chama o modelo, a plataforma shall gravar os tokens, o preço vigente e o custo em R$ da chamada.
+- **E04-REQ-22 — Teto simples:** IF o consumo de uma Descoberta atinge o limite vigente de tokens do agente ou o limite de custo, THEN a plataforma shall interromper a Descoberta.
+- **E04-REQ-22 — Motivo do teto:** WHEN a plataforma interrompe a Descoberta pelo teto, ela shall informar ao Tech Lead qual limite foi atingido e quanto foi consumido.
+
 ## Story Coverage Matrix
 
 | Story | Chunky Vertical Slice | Requirements Covered | Binding Invariants | OKRs Moved |
 | --- | --- | --- | --- | --- |
-| **S1** | O Tech Lead aponta um legado, recebe ARQUITETURA.md e HISTORIAS.md para revisar e editar, e a Descoberta roda de novo quando há rejeição com comentário | E04-REQ-01..07, E04-REQ-16, E04-REQ-18, E04-REQ-19, E04-REQ-20 | INV-9, INV-31, INV-32 | OKR-1 |
+| **S1** | O Tech Lead aponta um legado, recebe ARQUITETURA.md e HISTORIAS.md para revisar e editar, e a Descoberta roda de novo quando há rejeição com comentário | E04-REQ-01..07, E04-REQ-16, E04-REQ-18..22 | INV-9, INV-31, INV-32 | OKR-1 |
 | **S2** | O mapa de dependências mostra cada consumidor, com as evidências enviadas pelo Tech Lead | E04-REQ-08..12 | INV-13, INV-27 | OKR-4 |
 | **S3** | O Tech Lead e o Arquiteto decidem a estratégia do banco com as aplicações satélites registradas | E04-REQ-13..15 | INV-14, INV-21, INV-22, INV-23 | OKR-4 |
 
@@ -98,3 +102,4 @@ O Tech Lead e o Arquiteto aprovam, com base em documentos gerados a partir de um
 - Decision: 2026-12-09, o formato aceito do SQL Profiler é o CSV de `fn_trace_gettable` (ver AD-12).
 - Decision: 2026-12-09, o E04 vem logo depois do E01, antes de E02 e E03, para medir a qualidade da IA num legado real cedo. Até o E02 existir, a Descoberta roda com um registro de execução mínimo.
 - Open question: conjunto de legados de referência para medir a qualidade dos agentes (dono: produto; antes do primeiro legado real).
+- Decision: 2026-12-16, o E04 aplica um teto simples de tokens e custo por Descoberta, com o registro mínimo de cada chamada (E04-REQ-21 e 22), usando os limites vigentes do E01. O E02 generaliza o teto e fixa as versões por execução (decisão do dono do produto).
