@@ -1,0 +1,42 @@
+# Histórias do épico Orquestrador, painel e custos, em ordem de construção.
+next_id = 4
+
+[[entry]]
+id = 1
+type = "story"
+title = "O Tech Lead roda uma execução simulada que sobrevive a reinício"
+description = "O Tech Lead cria um projeto e inicia uma execução simulada que passa por todos os estados, com cada transição gravada. Se o worker reinicia, a execução continua do último estado. Ciclos de correção no limite pausam a execução; o Tech Lead pode cancelar."
+verify = "Uma execução simulada percorre todos os estados; com o worker reiniciado no meio, ela termina sem repetir passo concluído; o histórico tem cada transição com data e hora; o limite de ciclos pausa a execução; o cancelamento a move para cancelada."
+covers = ["E02-REQ-01", "E02-REQ-02", "E02-REQ-03", "E02-REQ-04", "E02-REQ-05", "E02-REQ-06", "E02-REQ-07"]
+invariants = ["INV-6", "INV-12"]
+after = []
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "A execução registra o custo e respeita os limites e as metas"
+description = "Cada execução fixa as versões vigentes dos parâmetros e dos agentes ao iniciar, registra tokens e custo em R$ por chamada, e é interrompida ao atingir o limite de tokens ou de custo. Cobertura abaixo do piso impede a passagem para aguardando aprovação."
+verify = "Uma execução com limite baixo é interrompida com o motivo registrado; mudar um parâmetro no meio não altera a execução em curso; o custo por agente e por projeto bate com os tokens e o preço fixados; cobertura abaixo do piso bloqueia a aprovação."
+covers = ["E02-REQ-08", "E02-REQ-09", "E02-REQ-10", "E02-REQ-11"]
+okrs = ["OKR-1", "OKR-2", "OKR-3"]
+invariants = ["INV-11", "INV-18"]
+after = [1]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "A equipe acompanha projetos, execuções e custos no painel"
+description = "Os três papéis abrem o dashboard com projetos e execuções (estado, etapa e custo acumulado), seguem o log de uma execução ao vivo com segredos mascarados e consultam o histórico de transições e o custo por agente e por projeto."
+verify = "O dashboard lista os projetos com estado e custo; o log mostra um novo evento sem recarregar a página e sem segredos; a tela da execução mostra o histórico de transições e os custos por agente e por projeto."
+covers = ["E02-REQ-12", "E02-REQ-13", "E02-REQ-14"]
+invariants = []
+after = [1, 2]
+hitl = false
+risk = "medium"
+refine = true
