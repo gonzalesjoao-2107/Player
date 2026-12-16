@@ -375,6 +375,21 @@ def test_converse_sends_the_agent_settings_and_returns_usage():
     assert request["inferenceConfig"]["temperature"] == 0.2 and request["guardrailConfig"]["guardrailVersion"] == "1"
 
 
+def test_converse_counts_cached_prompt_tokens_as_input():
+    from unittest.mock import MagicMock
+    from app.configuration.bedrock import BedrockProvider
+    from app.configuration.schemas import AgentConfig
+
+    provider = BedrockProvider.__new__(BedrockProvider)
+    provider.session = MagicMock()
+    provider.session.client.return_value.converse.return_value = {
+        "output": {"message": {"content": [{"reasoningContent": {"redactedContent": b"x"}}, {"text": "doc"}]}},
+        "usage": {"inputTokens": 4, "outputTokens": 168, "cacheReadInputTokens": 10, "cacheWriteInputTokens": 5666},
+        "stopReason": "end_turn"}
+    result = provider.converse(AgentConfig.model_validate(AGENT), "s", "u")
+    assert result["text"] == "doc" and result["input_tokens"] == 4 + 10 + 5666
+
+
 def test_zip_with_absolute_or_failed_reingest_keeps_the_previous_source(client, provider):
     configure(client)
     pid = zip_project(client)

@@ -55,6 +55,13 @@ def translate_errors():
         raise ProviderError("connection") from e
 
 
+def _input_tokens(usage: dict) -> int:
+    """Soma o que o modelo leu: alguns modelos (ex.: Amazon Ergo) fazem cache automático do prompt
+    e informam a entrada em cacheWriteInputTokens/cacheReadInputTokens, deixando inputTokens quase zero."""
+    return sum(int(usage.get(key) or 0)
+               for key in ("inputTokens", "cacheReadInputTokens", "cacheWriteInputTokens"))
+
+
 class BedrockProvider:
     def __init__(self, config: AwsConfig, region: str | None):
         region = region or config.region
@@ -144,6 +151,6 @@ class BedrockProvider:
         blocks = result.get("output", {}).get("message", {}).get("content", [])
         usage = result.get("usage", {})
         return {"text": "".join(block.get("text", "") for block in blocks),
-                "input_tokens": int(usage.get("inputTokens") or 0),
+                "input_tokens": _input_tokens(usage),
                 "output_tokens": int(usage.get("outputTokens") or 0),
                 "stop_reason": result.get("stopReason", "")}
