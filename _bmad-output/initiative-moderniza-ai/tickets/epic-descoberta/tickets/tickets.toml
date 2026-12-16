@@ -26,7 +26,7 @@ okrs = ["OKR-4"]
 invariants = ["INV-13", "INV-27"]
 after = [1]
 hitl = true
-risk = "medium"
+risk = "high"
 refine = true
 
 [[entry]]
