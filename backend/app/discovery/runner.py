@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.configuration.bedrock import BedrockProvider, ModelProvider, ProviderError
 from app.configuration.models import Revision
 from app.configuration.schemas import AgentConfig, AwsConfig, Parameters
+from app.discovery import evidence as ev
 from app.discovery import models as m
 from app.discovery.ingest import select_files
 from app.discovery.store import ArtifactStore
@@ -27,11 +28,14 @@ DOTNET_NOTE = ("\n\n## Plataforma alvo\n\nO legado é .NET Framework. A platafor
 ARCH_INSTRUCTIONS = """Produza ARQUITETURA.md em Markdown, em português, com estas seções:
 ## Stack atual
 ## Módulos
-## Integrações e aplicações que usam o banco (marque cada item como "confirmado" ou "suposição")
+## Integrações e aplicações que usam o banco (mapa de dependências: marque cada item como "confirmado" ou "suposição")
 ## Regras de negócio (uma por linha, numeradas RN-001, RN-002, ...)
 ## Banco alvo (escolha, justificativa e tabela De -> Para; omita se o legado não tem banco)
 ## Arquitetura alvo
 ## Suposições
+Se receber a seção "Consumidores do banco", liste na seção de integrações cada consumidor dela com a marca \
+recebida, sem mudar a marca, e use o resumo de evidências para dizer quem consome o banco e quanto. Os consumidores \
+que você achar no código também entram, com a marca que você justificar.
 Responda só com o documento, sem introdução nem despedida. Baseie-se só nos arquivos recebidos. O que não está nos arquivos é "suposição". Se o legado é .NET Framework, \
 proponha o .NET 10 como plataforma alvo."""
 
@@ -107,6 +111,68 @@ def volumetry_text(project: m.Project) -> str:
             "como suposição.")
 
 
+MARKS = ("confirmado", "suposição", "suposicao")
+ADDED_NOTE = ("\n\n## Consumidores acrescentados pela plataforma\n\nEstes consumidores não apareceram no mapa "
+              "gerado pelo agente:\n\n")
+ORIGINS = {"informed": "informado pelo Tech Lead", "evidence": "evidência do SQL Profiler", "code": "código do legado"}
+
+
+def mask_name(text: str) -> str:
+    return ev.mask_identity(text.strip())
+
+
+def consumer_table(project: m.Project, files: list[tuple[str, str]], assume_code: bool = False) -> list[dict]:
+    """Marca cada consumidor em código (INV-13): confirmado se o Tech Lead informou ou se está na evidência e no código."""
+    code = "\n".join(text for _, text in files).casefold()
+    table: dict[str, dict] = {}
+    for item in project.consumers or []:
+        name = mask_name(item["name"])
+        if not name:
+            continue
+        table.setdefault(name.casefold(), {"name": name, "informed": True, "evidence": False})
+    for name in (project.evidence_stats or {}).get("apps", []):
+        entry = table.setdefault(name.casefold(), {"name": name, "informed": False, "evidence": True})
+        entry["evidence"] = True
+    for key, entry in table.items():
+        entry["code"] = assume_code or (len(key) >= 3 and key in code)
+        entry["mark"] = "confirmado" if entry["informed"] or (entry["evidence"] and entry["code"]) else "suposição"
+    return list(table.values())
+
+
+def origins(entry: dict) -> str:
+    return ", ".join(ORIGINS[k] for k in ("informed", "evidence", "code") if entry[k]) or "-"
+
+
+def consumers_text(project: m.Project, table: list[dict], evidence_text: str) -> str:
+    parts = []
+    if project.evidence_period:
+        parts.append(f"Período da captura da evidência, informado pelo Tech Lead: {mask_name(project.evidence_period)}")
+    if table:
+        notes = {mask_name(i["name"]).casefold(): mask_name(i.get("note", "")) for i in project.consumers or []}
+        lines = []
+        for entry in table:
+            note = notes.get(entry["name"].casefold())
+            lines.append(f"- {entry['name']} | marca: {entry['mark']} | origem: {origins(entry)}"
+                         + (f" | nota: {note}" if note else ""))
+        parts.append("Consumidores do banco (a marca foi definida pela plataforma):\n" + "\n".join(lines))
+    if evidence_text:
+        parts.append("Resumo das evidências de uso (já mascarado):\n" + evidence_text)
+    return "\n\n".join(parts)
+
+
+def complete_map(architecture: str, table: list[dict]) -> tuple[str, int]:
+    """Devolve o documento com os consumidores que o modelo omitiu e quantos informados ele listou."""
+    lines = architecture.casefold().splitlines()
+    # Listado = uma linha com o nome e uma marca (INV-13); o nome solto em outra seção não conta.
+    missing = [e for e in table if not any(e["name"].casefold() in line and any(mark in line for mark in MARKS)
+                                           for line in lines)]
+    listed = sum(1 for e in table if e["informed"] and e not in missing)
+    if missing:
+        architecture += ADDED_NOTE + "\n".join(
+            f"- **{e['name']}** — {e['mark']} ({origins(e)})" for e in missing) + "\n"
+    return architecture, listed
+
+
 def finish(db: Session, project: m.Project, discovery: m.Discovery, status: str, reason: str = "",
            detail: dict | None = None) -> None:
     discovery.status, discovery.stop_reason, discovery.detail = status, reason, detail
@@ -135,7 +201,11 @@ def _run(db: Session, project_id: int, discovery_id: int, store: ArtifactStore, 
     meter = Meter(db, discovery.id, agent, params)
     try:
         provider = provider or build_provider(db, agent)
-        extra = "\n\n".join(filter(None, [volumetry_text(project), previous_context(db, store, project, discovery)]))
+        evidence_row = latest(db, project.id, ev.EVIDENCE_NAME)
+        evidence_text = store.get(evidence_row.sha256).decode() if evidence_row else ""
+        base = [volumetry_text(project), previous_context(db, store, project, discovery)]
+        # A tabela final precisa do código lido; aqui só reserva o espaço dela no orçamento.
+        extra = "\n\n".join(filter(None, base + [consumers_text(project, consumer_table(project, [], assume_code=True), evidence_text)]))
         # O texto do legado cabe no contexto que sobra do limite de tokens (aprox. 3 bytes por token),
         # depois de descontar a volumetria e o histórico de rodadas anteriores.
         budget = max(0, (agent.token_limit - 2 * agent.max_tokens) * 3 - len(extra.encode()))
@@ -149,7 +219,10 @@ def _run(db: Session, project_id: int, discovery_id: int, store: ArtifactStore, 
         omitted = ("Arquivos do legado que ficaram de fora do contexto (não afirme nada sobre eles): "
                    + "; ".join(cut[:MAX_CUT_IN_PROMPT]) + (f"; e mais {len(cut) - MAX_CUT_IN_PROMPT}"
                                                             if len(cut) > MAX_CUT_IN_PROMPT else "")) if cut else ""
-        context = "\n\n".join(filter(None, [extra, omitted, legacy_context(selection.files)]))
+        table = consumer_table(project, selection.files)
+        discovery.evidence_version = evidence_row.version if evidence_row else None
+        known = "\n\n".join(filter(None, base + [consumers_text(project, table, evidence_text)]))
+        context = "\n\n".join(filter(None, [known, omitted, legacy_context(selection.files)]))
 
         meter.check()
         arch = provider.converse(agent, agent.system_prompt, f"{ARCH_INSTRUCTIONS}\n\n{context}")
@@ -162,6 +235,7 @@ def _run(db: Session, project_id: int, discovery_id: int, store: ArtifactStore, 
             return finish(db, project, discovery, m.FAILED, "empty_output")
         if selection.dotnet_framework and ".NET 10" not in architecture:
             architecture += DOTNET_NOTE
+        architecture, listed = complete_map(architecture, table)
         if cut:
             architecture += CUT_NOTE + "\n".join(f"- {s}" for s in cut[:MAX_CUT_IN_DOC]) + (
                 f"\n- … e mais {len(cut) - MAX_CUT_IN_DOC}" if len(cut) > MAX_CUT_IN_DOC else "") + "\n"
@@ -181,6 +255,7 @@ def _run(db: Session, project_id: int, discovery_id: int, store: ArtifactStore, 
         return finish(db, project, discovery, m.FAILED, str(exc))
     rules = set(RULE.findall(architecture))
     discovery.rules_total, discovery.rules_linked = len(rules), len(rules & set(RULE.findall(stories)))
+    discovery.consumers_total, discovery.consumers_in_map = sum(1 for e in table if e["informed"]), listed
     # Os dois documentos entram na mesma transação: ou ficam os dois, ou nenhum.
     save_artifact(db, store, project.id, ARCH, architecture, "agent:discovery", discovery.id, commit=False)
     save_artifact(db, store, project.id, STORIES, stories, "agent:discovery", discovery.id, commit=False)

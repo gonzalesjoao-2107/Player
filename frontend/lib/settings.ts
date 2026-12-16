@@ -108,13 +108,19 @@ const errors: Record<string, [string, string]> = {
   empty_output: ["O modelo devolveu um documento vazio.", "The model returned an empty document."],
   queue_unavailable: ["A fila de tarefas está indisponível. Tente de novo em instantes.", "The task queue is unavailable. Try again shortly."],
   internal: ["Falha interna na Descoberta.", "Internal Discovery failure."],
+  evidence_columns: ["O CSV não tem as colunas esperadas", "The CSV does not have the expected columns"],
+  evidence_too_large: ["O CSV passa do tamanho máximo.", "The CSV exceeds the maximum size."],
+  evidence_empty: ["O CSV não tem linhas de dados.", "The CSV has no data rows."],
+  evidence_count: ["QtdExecucoes precisa ser um inteiro, a partir de zero, na linha", "QtdExecucoes must be a whole number, zero or more, on line"],
+  evidence_encoding: ["O CSV não está em UTF-8 nem em UTF-16.", "The CSV is not UTF-8 or UTF-16."],
+  evidence_format: ["O CSV está malformado ou tem uma célula grande demais na linha", "The CSV is malformed or has a cell that is too large on line"],
 };
 
 export function errorMessage(error: unknown, tr: Translate) {
   if (error instanceof ApiError) {
     if (error.status === 401) return tr("A sessão expirou. Entre novamente.", "Session expired. Sign in again.");
     const text = errors[error.code];
-    if (text) return tr(...text) + (error.field ? " (" + error.field + ")" : "");
+    if (text) return tr(...text) + (error.detail ? ": " + error.detail : error.field ? " (" + error.field + ")" : "");
   }
   return tr("Não foi possível concluir a operação.", "Could not complete the operation.");
 }

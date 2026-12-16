@@ -9,6 +9,14 @@ import { errorMessage, translate, type Translate } from "@/lib/settings";
 import { usePrefs } from "./Prefs";
 
 const names: ArtifactName[] = ["ARQUITETURA.md", "HISTORIAS.md"];
+const PROFILER_SQL = `SELECT
+    ApplicationName, HostName, LoginName, DatabaseName,
+    LEFT(CAST(TextData AS NVARCHAR(MAX)), 500) AS ComandoResumido,
+    COUNT(*) AS QtdExecucoes
+FROM fn_trace_gettable('C:\\Caminho\\SeuArquivo.trc', DEFAULT)
+WHERE TextData IS NOT NULL
+GROUP BY ApplicationName, HostName, LoginName, DatabaseName, LEFT(CAST(TextData AS NVARCHAR(MAX)), 500)
+ORDER BY QtdExecucoes DESC;`;
 
 export function Discovery({ me }: { me: Me }) {
   const { lang } = usePrefs();
@@ -125,6 +133,8 @@ function ProjectView({ project: p, me, tr, busy, lead, approver, act, setError }
         onChange={(e) => setFile(e.target.files?.[0])} /></label>}
       <button type="button" className="primary" disabled={busy || (p.source_kind === "zip" && !file)}
         onClick={() => act(() => discovery.source(p, file, csrf))}>{tr("Ler o legado", "Read the legacy")}</button></div>}
+    {(lead || p.consumers.length > 0 || p.evidence) && <Evidence key={JSON.stringify(p.consumers) + ":" + p.evidence_period}
+      project={p} tr={tr} lead={lead && p.status !== "discovering"} busy={busy} act={act} csrf={csrf} />}
     {canRun && <button type="button" className="primary" disabled={busy}
       onClick={() => act(() => discovery.run(p.id, csrf))}>{tr("Rodar a Descoberta", "Run Discovery")}</button>}
     {d && <Summary d={d} tr={tr} />}
@@ -138,12 +148,51 @@ function ProjectView({ project: p, me, tr, busy, lead, approver, act, setError }
   </div>;
 }
 
+function Evidence({ project: p, tr, lead, busy, act, csrf }: {
+  project: Project; tr: Translate; lead: boolean; busy: boolean; csrf: string;
+  act: (work: () => Promise<Project>) => Promise<void>;
+}) {
+  const [text, setText] = useState(p.consumers.map((c) => c.note ? `${c.name} | ${c.note}` : c.name).join("\n"));
+  const [period, setPeriod] = useState(p.evidence_period);
+  const [file, setFile] = useState<File>();
+  const parse = () => text.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+    const [name, ...rest] = line.split("|");
+    return { name: name.trim().slice(0, 120), note: rest.join("|").trim().slice(0, 300) };
+  }).filter((c) => c.name).slice(0, 100);
+  return <section className="history" aria-label={tr("Consumidores e evidências", "Consumers and evidence")}>
+    <h3>{tr("Consumidores e evidências", "Consumers and evidence")}</h3>
+    <label>{tr("Consumidores que você conhece (um por linha; nota opcional depois de |)", "Consumers you know (one per line; optional note after |)")}
+      <textarea value={text} rows={4} readOnly={!lead} onChange={(e) => setText(e.target.value)} /></label>
+    <label>{tr("Período da captura (opcional)", "Capture period (optional)")}
+      <input value={period} maxLength={200} readOnly={!lead} onChange={(e) => setPeriod(e.target.value)} /></label>
+    {lead && <div className="actions"><button type="button" className="secondary" disabled={busy}
+      onClick={() => act(() => discovery.inputs(p.id, parse(), period.trim(), csrf))}>
+      {tr("Salvar consumidores", "Save consumers")}</button></div>}
+    {p.evidence && <p>{tr("Evidência do SQL Profiler", "SQL Profiler evidence")}: {tr("versão", "version")} {p.evidence.version} · {p.evidence.rows} {tr("linhas", "rows")} · {p.evidence.consumers} {tr("consumidores", "consumers")}</p>}
+    {lead && <div className="pair">
+      <label>{tr("CSV do SQL Profiler", "SQL Profiler CSV")}
+        <input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0])} /></label>
+      <button type="button" className="primary" disabled={busy || !file}
+        onClick={() => file && act(() => discovery.evidence(p.id, file, csrf))}>{tr("Enviar CSV", "Send CSV")}</button></div>}
+    <details><summary>{tr("Como capturar e exportar o SQL Profiler", "How to capture and export SQL Profiler")}</summary>
+      <ol>
+        <li>{tr("Capture só o necessário: ApplicationName, HostName, LoginName, DatabaseName e TextData. Filtre o ApplicationName para excluir ruído, como o SQL Server Management Studio e o SQLAgent.",
+          "Capture only what is needed: ApplicationName, HostName, LoginName, DatabaseName and TextData. Filter ApplicationName to drop noise such as SQL Server Management Studio and SQLAgent.")}</li>
+        <li>{tr("Converta o .trc em CSV pelo próprio SQL Server, agrupando as chamadas repetidas:", "Convert the .trc to CSV in SQL Server itself, grouping repeated calls:")}
+          <pre>{PROFILER_SQL}</pre></li>
+        <li>{tr("Salve a grade como CSV (botão direito, Save Results As...) e envie aqui. A plataforma mascara valores pessoais e não guarda o arquivo.",
+          "Save the grid as CSV (right click, Save Results As...) and send it here. The platform masks personal values and does not keep the file.")}</li>
+      </ol></details>
+  </section>;
+}
+
 function Summary({ d, tr }: { d: NonNullable<Project["discovery"]>; tr: Translate }) {
   const stopped = d.stop_reason && errorMessage(new ApiError(0, d.stop_reason), tr);
   return <section className="probe" aria-label={tr("Resumo da rodada", "Round summary")}>
     <p>{tr("Rodada", "Round")} {d.round} · {d.usage.calls} {tr("chamadas", "calls")} · {d.usage.input_tokens + d.usage.output_tokens} tokens
       · {d.usage.cost_brl ? "R$ " + Number(d.usage.cost_brl).toFixed(2) : tr("custo sem preço configurado", "cost without a configured price")}</p>
     {d.rules_total !== null && <p>{tr("Regras com história", "Rules with a story")}: {d.rules_linked}/{d.rules_total}</p>}
+    {!!d.consumers_total && <p>{tr("Consumidores informados no mapa", "Informed consumers in the map")}: {d.consumers_in_map}/{d.consumers_total}</p>}
     {stopped && <p className="message err" role="alert">{stopped}{d.detail?.limits && (d.stop_reason === "limit_cost"
       ? ` (R$ ${Number(d.detail.consumed?.cost_brl ?? 0).toFixed(2)} / R$ ${Number(d.detail.limits.cost_brl).toFixed(2)})`
       : ` (${d.detail.consumed?.tokens} / ${d.detail.limits.tokens} tokens)`)}</p>}
@@ -157,11 +206,13 @@ function Summary({ d, tr }: { d: NonNullable<Project["discovery"]>; tr: Translat
 function Documents({ project, tr, edit, csrf, setError }:
   { project: Project; tr: Translate; edit: boolean; csrf: string; setError: (e: unknown) => void }) {
   const [name, setName] = useState<ArtifactName>("ARQUITETURA.md");
+  const tabs = project.evidence ? [...names, "EVIDENCIAS.md" as ArtifactName] : names;
+  const readOnly = name === "EVIDENCIAS.md";
   const [doc, setDoc] = useState<Artifact>();
   const [versions, setVersions] = useState<{ version: number; author: string }[]>([]);
   const [text, setText] = useState("");
   const [saved, setSaved] = useState(false);
-  const version = project.artifacts.find((a) => a.name === name)?.version;
+  const version = readOnly ? project.evidence?.version : project.artifacts.find((a) => a.name === name)?.version;
   const load = useCallback((v?: number) => Promise.all([discovery.artifact(project.id, name, v), discovery.versions(project.id, name)])
     .then(([a, list]) => { setDoc(a); setText(a.content); setVersions(list); setSaved(false); }).catch(setError),
   [project.id, name, setError]);
@@ -173,14 +224,14 @@ function Documents({ project, tr, edit, csrf, setError }:
   }
   return <section className="history">
     <div className="space-between"><div className="seg" role="group">
-      {names.map((n) => <button key={n} type="button" aria-pressed={n === name} onClick={() => setName(n)}>{n}</button>)}</div>
+      {tabs.map((n) => <button key={n} type="button" aria-pressed={n === name} onClick={() => setName(n)}>{n}</button>)}</div>
       <label>{tr("Versão", "Version")}
         <select value={doc?.version ?? ""} onChange={(e) => load(Number(e.target.value))}>
           {versions.map((v) => <option key={v.version} value={v.version}>{v.version} · {v.author}</option>)}</select></label></div>
-    <textarea aria-label={name} value={text} rows={18} readOnly={!edit || doc?.version !== latest}
+    <textarea aria-label={name} value={text} rows={18} readOnly={!edit || readOnly || doc?.version !== latest}
       onChange={(e) => { setText(e.target.value); setSaved(false); }} style={{ width: "100%", fontFamily: "monospace" }} />
     <div className="space-between actions"><div role="status">{saved && <b className="success">{tr("Nova versão salva", "New version saved")}</b>}</div>
-      {edit && <button type="button" className="primary" disabled={!doc || doc.version !== latest || text === doc.content} onClick={save}>
+      {edit && !readOnly && <button type="button" className="primary" disabled={!doc || doc.version !== latest || text === doc.content} onClick={save}>
         {tr("Salvar nova versão", "Save new version")}</button>}</div>
   </section>;
 }

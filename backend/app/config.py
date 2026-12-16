@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     data_dir: str = "data"
     # Roda a Descoberta na própria requisição, sem fila (desenvolvimento e testes).
     discovery_inline: bool = False
+    # Evidências de uso (AD-12): tamanho máximo do CSV e consumidores no resumo.
+    evidence_max_mb: int = 20
+    evidence_max_consumers: int = 200
 
 
 def get_settings() -> Settings:
