@@ -53,11 +53,11 @@ O Tech Lead e o Gestor entram na plataforma, testam um agente no Bedrock e alter
 - **E01-REQ-12 — Falha na conexão:** IF o teste de conexão falha, THEN a plataforma shall mostrar a causa (credencial, região ou acesso ao modelo).
 - **E01-REQ-13 — Configuração da AWS:** WHEN o Tech Lead salva a configuração da AWS, a plataforma shall guardar perfil ou papel, conta, região, máximo de ciclos e aprovação entre etapas.
 - **E01-REQ-14 — Credencial não guardada:** WHEN o Tech Lead salva a configuração da AWS, a plataforma shall guardar só referência de perfil e papel, nunca chaves de acesso.
-- **E01-REQ-15 (OKR-1) (OKR-2) (OKR-3) — Metas e limites:** WHEN o Tech Lead ou o Gestor altera um limite de cobertura ou uma meta, a plataforma shall aplicar o novo valor nas próximas execuções.
-- **E01-REQ-16 — Outros parâmetros:** WHEN o Tech Lead ou o Gestor altera o limite de aplicações por banco, os valores de custo ou as faixas dos OKRs, a plataforma shall aplicar o novo valor.
+- **E01-REQ-15 (OKR-1) (OKR-2) (OKR-3) — Metas e limites:** WHEN o Tech Lead ou o Gestor altera um limite de cobertura ou uma meta, a plataforma shall guardar o novo valor como vigente.
+- **E01-REQ-16 — Outros parâmetros:** WHEN o Tech Lead ou o Gestor altera o limite de aplicações por banco, os valores de custo ou as faixas dos OKRs, a plataforma shall guardar o novo valor como vigente.
 - **E01-REQ-17 — Histórico de parâmetros:** WHEN um parâmetro muda, a plataforma shall registrar quem mudou, quando, o valor anterior e o novo.
 - **E01-REQ-18 — Valor inválido:** IF o valor de um parâmetro é inválido, THEN a plataforma shall recusá-lo e manter o valor vigente.
-- **E01-REQ-19 — Custo da IA:** WHEN o Tech Lead ou o Gestor altera o preço por 1.000 tokens de um modelo ou o câmbio, a plataforma shall usar o novo preço nos cálculos seguintes.
+- **E01-REQ-19 — Custo da IA:** WHEN o Tech Lead ou o Gestor altera o preço por 1.000 tokens de um modelo ou o câmbio, a plataforma shall guardar o novo valor como vigente.
 
 ## Story Coverage Matrix
 
@@ -97,3 +97,4 @@ O Tech Lead e o Gestor entram na plataforma, testam um agente no Bedrock e alter
 - Parked: 2026-12-15, história futura de chaves de acesso cifradas em repouso, só se o piloto precisar.
 - Decision: 2026-12-15, guardrail, base de conhecimento e limite de gasto por agente existem no código mas ficam fora do escopo do E01; o E02 decide se os adota.
 - Open question: versões exatas da stack, a fixar no início do E01 (ver a arquitetura, Explicitly deferred decisions; dono: arquitetura).
+- Decision: 2026-12-16, o E01 guarda e expõe o valor vigente de metas, limites, preço do token e câmbio (REQ-15, 16 e 19 reescritos de "aplicar" para "guardar"). Aplicar esses valores e fixar a versão por execução é de quem rodar a primeira execução de agente (E04 ou E02); ver o E02.
