@@ -65,8 +65,8 @@ Sem retrospectiva anterior: este é o primeiro épico, então não havia itens a
 | --- | --- | --- | --- |
 | 1 | Reconciliar o épico: REQ-15, 16 e 19 passam a "guardar e expor o valor vigente"; "aplicar" fica no E02 | Sofia (`bmad-agent-po`) | Spec reconciliation — proposta |
 | 2 | Conferir se o E02 tem requisitos para aplicar metas (OKR), limites de tokens e custo, preço do token e câmbio, e para fixar a versão dos parâmetros por execução (`docs/DECISIONS.md`). Hoje só o INV-11 cita o limite | Sofia | Spec reconciliation — proposta |
-| 3 | Rodar `docker compose up --build` com o Docker Desktop ligado, salvar uma configuração e conferir a migração `0002` no PostgreSQL | Tech Lead | Verificação adiada |
-| 4 | Conferir no navegador a troca de idioma, de tema e a persistência após recarregar | Tech Lead | Verificação adiada |
+| 3 | Migração `0002` no PostgreSQL: **verificada em 2026-12-16** com PostgreSQL 16.2 sem Docker (`pgserver`): `alembic upgrade head`, AWS, agente e parâmetros salvos (v1), 409 na versão antiga e histórico lido. Resta só o `docker compose up --build` completo (worker, Redis e PostgreSQL 18) | Tech Lead | Verificado em parte |
+| 4 | ~~Conferir no navegador a troca de idioma, de tema e a persistência após recarregar~~ Feito em 2026-12-16: PT→EN e claro→escuro trocaram sem recarregar (marcador em memória mantido) e persistiram após recarregar (`localStorage`) | Tech Lead | Verificado |
 | 5 | Construir o E02 já pelo fluxo `bmad-build` (plano antes do código), sem código prévio fora do BMAD | Equipe | Processo |
 | 6 | Marcar as histórias 1.1, 1.2 e 1.3 como concluídas quando 3 e 4 passarem | Sofia | Fechamento |
 
@@ -85,7 +85,7 @@ Done when:
 2. Agente testado no Bedrock real, latência e resposta na tela: atendido (1.2 plan).
 3. Cobertura das regras de 95% para outro valor pela interface, e o histórico mostra: atendido (1.3 plan, 95 → 96).
 4. Nenhuma credencial em texto puro no banco nem na interface: atendido (1.2 plan e 4 testes de API).
-5. Idioma e tema trocam sem recarregar: **sem evidência em navegador** (item 4 acima).
+5. Idioma e tema trocam sem recarregar: atendido em 2026-12-16 (ação 4: trocou sem recarregar e persistiu após recarregar).
 
 Os 19 REQ têm teste ou verificação registrada; INV-9 e INV-16 estão cobertos. As lacunas abertas são verificação (itens 3 e 4) e reconciliação de spec (itens 1 e 2), sem defeito bloqueante aberto.
 
@@ -93,3 +93,9 @@ Os 19 REQ têm teste ou verificação registrada; INV-9 e INV-16 estão cobertos
 
 - O Tech Lead aceita o épico com os itens 3 e 4 ainda por verificar, ou prefere fechá-los antes de marcar as histórias como `done`?
 - O E02 aplica os limites por execução (fixando a versão dos parâmetros), como a nota de `docs/DECISIONS.md` pressupõe?
+
+## Atualização de 2026-12-16
+
+- Ação 4 verificada no navegador (idioma e tema).
+- Ação 3 verificada em parte: o Docker Desktop não sobe com a memória livre do notebook (19,8 GB de RAM, 2,4 GB livres). A migração `0002` e as rotas de configuração rodaram num PostgreSQL 16.2 sem Docker. Foi criado `~/.wslconfig` (`memory=4GB`, `processors=2`, `swap=2GB`), que vale após `wsl --shutdown`. Falta rodar o `docker compose up --build` completo (PostgreSQL 18, Redis e worker) quando o Docker subir.
+- Veredito: sem mudança (aceito com itens abertos). Os itens restantes são o `compose up` completo (ação 3) e as ações 1, 2 e 6 (Sofia).
