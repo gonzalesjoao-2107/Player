@@ -89,3 +89,6 @@ button:disabled{opacity:.56;cursor:default}
 .workspace nav button.secondary{justify-content:center}
 
 .workspace pre{max-width:100%;overflow-x:auto;padding:10px;background:var(--bg,#0b1020);border:1px solid var(--line);border-radius:7px;font-size:12px}
+
+.settings-panel label.choice{display:flex;align-items:center;gap:8px;color:var(--ink)}
+.settings-panel label.choice input{width:auto;margin:0}
