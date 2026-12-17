@@ -6,7 +6,7 @@ export type Me = {
 };
 
 export class ApiError extends Error {
-  constructor(public status: number, public code = "", public field = "") {
+  constructor(public status: number, public code = "", public field = "", public detail = "") {
     super(`api ${status}`);
   }
 }
@@ -22,14 +22,14 @@ export async function call<T>(path: string, init: RequestInit = {}, csrf?: strin
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
-export async function upload<T>(path: string, body: Blob, csrf: string): Promise<T> {
+export async function upload<T>(path: string, body: Blob, csrf: string, contentType = "application/zip"): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: "POST", body, credentials: "same-origin",
-    headers: { "Content-Type": "application/zip", "X-CSRF-Token": csrf },
+    headers: { "Content-Type": contentType, "X-CSRF-Token": csrf },
   });
   if (!res.ok) {
     const { detail } = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, typeof detail === "string" ? detail : detail?.code, detail?.field);
+    throw new ApiError(res.status, typeof detail === "string" ? detail : detail?.code, detail?.field, detail?.detail);
   }
   return (await res.json()) as T;
 }

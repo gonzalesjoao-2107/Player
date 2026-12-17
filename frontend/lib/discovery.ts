@@ -4,14 +4,18 @@ export type DiscoveryRound = {
   id: number; round: number; status: string; comment: string; stop_reason: string;
   detail: { over_limit?: boolean; consumed?: { tokens: number; cost_brl: string | null }; limits?: { tokens: number; cost_brl: string } } | null;
   rules_total: number | null; rules_linked: number | null; skipped_files: string[];
+  consumers_total: number | null; consumers_in_map: number | null; evidence_version: number | null;
   usage: { calls: number; input_tokens: number; output_tokens: number; cost_brl: string | null };
 };
 export type Project = {
   id: number; name: string; source_kind: "git" | "zip"; repo_url: string; branch: string; has_token: boolean;
   status: string; source_ready: boolean; correction_cycles: number; created_by: string;
+  consumers: Consumer[]; evidence_period: string;
+  evidence: { version: number; rows: number; executions: number; consumers: number; omitted: number } | null;
   discovery: DiscoveryRound | null; artifacts: { name: string; version: number; author: string }[];
 };
-export type ArtifactName = "ARQUITETURA.md" | "HISTORIAS.md";
+export type Consumer = { name: string; note: string };
+export type ArtifactName = "ARQUITETURA.md" | "HISTORIAS.md" | "EVIDENCIAS.md";
 export type Artifact = { name: ArtifactName; version: number; author: string; content: string };
 export type NewProject = {
   name: string; source_kind: "git" | "zip"; repo_url: string; branch: string; token?: string;
@@ -28,6 +32,10 @@ export const discovery = {
   source: (project: Project, file: File | undefined, csrf: string) => project.source_kind === "zip" && file
     ? upload<Project>(`${base(project.id)}/source`, file, csrf)
     : call<Project>(`${base(project.id)}/source`, { method: "POST" }, csrf),
+  inputs: (id: number, consumers: Consumer[], period: string, csrf: string) =>
+    call<Project>(`${base(id)}/inputs`, { method: "PUT", body: JSON.stringify({ consumers, period }) }, csrf),
+  evidence: (id: number, file: File, csrf: string) =>
+    upload<Project>(`${base(id)}/evidence`, file, csrf, "text/csv"),
   run: (id: number, csrf: string) => call<Project>(`${base(id)}/discover`, { method: "POST" }, csrf),
   reject: (id: number, comment: string, csrf: string) =>
     call<Project>(`${base(id)}/reject`, { method: "POST", body: JSON.stringify({ comment }) }, csrf),

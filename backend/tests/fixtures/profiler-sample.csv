@@ -1,0 +1,7 @@
+ApplicationName,HostName,LoginName,DatabaseName,ComandoResumido,QtdExecucoes
+Faturamento,SRV-APP01,svc_fat,db_locadora,"SELECT * FROM filmes WHERE diretor = 'Maria Silva' AND id = 7",120
+Faturamento,SRV-APP01,svc_fat,db_locadora,"SELECT * FROM filmes WHERE diretor = 'João' AND id = 9",30
+Portal CRM,SRV-WEB02,joao.silva@empresa.com.br,db_locadora,"UPDATE filmes SET email = 'ana@x.com' WHERE cpf = '123.456.789-09'",15
+Relatorios,123.456.789-09,svc_rel,db_locadora,"SELECT COUNT(*) FROM filmes WHERE tel = '(11) 98765-4321'",5
+Locadora,SRV-APP03,svc_loc,db_locadora,"SELECT 1",3
+Sistema 12.345.678/0001-90,SRV-APP09,svc_x,db_cliente 123.456.789-09,"SELECT 1",2

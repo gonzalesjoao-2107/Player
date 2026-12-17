@@ -21,6 +21,10 @@ class Project(Base):
     branch: Mapped[str] = mapped_column(String(255), default="")
     token_enc: Mapped[str | None] = mapped_column(Text, nullable=True)  # Fernet; nunca devolvido (INV-9)
     volumetry: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Consumidores do banco que o Tech Lead conhece: [{name, note}] (E04-REQ-09).
+    consumers: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    evidence_period: Mapped[str] = mapped_column(String(200), default="")
+    evidence_stats: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # do último CSV resumido
     status: Mapped[str] = mapped_column(String(16), default=CREATED)
     source_ready: Mapped[bool] = mapped_column(default=False)
     # Ciclos de correção (INV-6) pertencem à Construção; a rejeição da Descoberta não os soma (INV-31).
@@ -47,6 +51,10 @@ class Discovery(Base):
     rules_total: Mapped[int | None] = mapped_column(nullable=True)
     rules_linked: Mapped[int | None] = mapped_column(nullable=True)
     skipped_files: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Medida do OKR-4: consumidores informados e quantos o modelo listou no mapa (antes do complemento).
+    consumers_total: Mapped[int | None] = mapped_column(nullable=True)
+    consumers_in_map: Mapped[int | None] = mapped_column(nullable=True)
+    evidence_version: Mapped[int | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

@@ -10,9 +10,9 @@ const manager = { ...lead, username: "caio", role: "manager" };
 const architect = { ...lead, username: "beto", role: "architect" };
 const project = {
   id: 7, name: "Locadora", source_kind: "zip", repo_url: "", branch: "", has_token: false, status: "discovered",
-  source_ready: true, correction_cycles: 0, created_by: "ana",
+  source_ready: true, correction_cycles: 0, created_by: "ana", consumers: [], evidence_period: "", evidence: null,
   discovery: { id: 1, round: 1, status: "discovered", comment: "", stop_reason: "", detail: null, rules_total: 3,
-    rules_linked: 2, skipped_files: [], usage: { calls: 2, input_tokens: 2000, output_tokens: 1000, cost_brl: "105.0" } },
+    rules_linked: 2, skipped_files: [], consumers_total: 2, consumers_in_map: 1, evidence_version: null, usage: { calls: 2, input_tokens: 2000, output_tokens: 1000, cost_brl: "105.0" } },
   artifacts: [{ name: "ARQUITETURA.md", version: 1, author: "agent:discovery" },
     { name: "HISTORIAS.md", version: 1, author: "agent:discovery" }],
 };
@@ -88,5 +88,43 @@ describe("Discovery", () => {
         detail: { consumed: { tokens: 1200, cost_brl: null }, limits: { tokens: 1000, cost_brl: "100" } } } }]) : undefined);
     await open();
     expect(await screen.findByText(/limite de tokens do agente foi atingido.*1200 \/ 1000/)).toBeTruthy();
+  });
+
+  it("shows the consumers measure and how many informed consumers reached the map", async () => {
+    api();
+    await open();
+    expect(await screen.findByText(/Consumidores informados no mapa: 1\/2/)).toBeTruthy();
+  });
+
+  it("saves consumers and the period; the tech lead sends the CSV", async () => {
+    const fetch = api((url, init) => url.endsWith("/inputs") || url.endsWith("/evidence") ? Response.json(project) : undefined);
+    const user = await open();
+    await user.type(screen.getByLabelText(/Consumidores que você conhece/), "Faturamento | fala com o time{enter}ERP Antigo");
+    await user.type(screen.getByLabelText(/Período da captura/), "7 dias");
+    await user.click(screen.getByRole("button", { name: "Salvar consumidores" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/projects/7/inputs", expect.objectContaining({
+      method: "PUT", body: JSON.stringify({ consumers: [{ name: "Faturamento", note: "fala com o time" }, { name: "ERP Antigo", note: "" }], period: "7 dias" }) })));
+    const send = screen.getByRole("button", { name: "Enviar CSV" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    await user.upload(screen.getByLabelText("CSV do SQL Profiler"), new File(["x"], "perfil.csv", { type: "text/csv" }));
+    await user.click(send);
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/projects/7/evidence", expect.objectContaining({ method: "POST" })));
+    expect(screen.getByText(/Como capturar e exportar o SQL Profiler/)).toBeTruthy();
+  });
+
+  it("says why a CSV was refused", async () => {
+    api((url) => url.endsWith("/evidence") ? Response.json({ detail: { code: "evidence_columns", field: "evidence", detail: "QtdExecucoes" } }, { status: 422 }) : undefined);
+    const user = await open();
+    await user.upload(screen.getByLabelText("CSV do SQL Profiler"), new File(["x"], "perfil.csv", { type: "text/csv" }));
+    await user.click(screen.getByRole("button", { name: "Enviar CSV" }));
+    expect(await screen.findByText(/não tem as colunas esperadas: QtdExecucoes/)).toBeTruthy();
+  });
+
+  it("lets the manager read the consumers but not change them", async () => {
+    api((url) => url === "/api/projects" ? Response.json([{ ...project, consumers: [{ name: "ERP Antigo", note: "" }] }]) : undefined);
+    await open(manager);
+    expect((await screen.findByLabelText(/Consumidores que você conhece/) as HTMLTextAreaElement).readOnly).toBe(true);
+    expect(screen.queryByRole("button", { name: "Enviar CSV" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Salvar consumidores" })).toBeNull();
   });
 });

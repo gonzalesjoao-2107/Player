@@ -1,3 +1,5 @@
+import os
+import tempfile
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -11,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import get_settings
 from app.configuration.router import SettingsRoute, current
 from app.db import get_db
-from app.discovery import crypto, ingest, runner
+from app.discovery import crypto, evidence, ingest, runner
 from app.discovery import models as m
 from app.discovery.store import ArtifactStore, LocalArtifactStore
 from app.identity.deps import require_roles
@@ -24,6 +26,7 @@ Approver = Annotated[User, Depends(require_roles(Role.TECH_LEAD, Role.ARCHITECT)
 Viewer = Annotated[User, Depends(require_roles(Role.TECH_LEAD, Role.ARCHITECT, Role.MANAGER))]
 ARTIFACTS = (runner.ARCH, runner.STORIES)
 ArtifactName = Literal["ARQUITETURA.md", "HISTORIAS.md"]
+ReadName = Literal["ARQUITETURA.md", "HISTORIAS.md", "EVIDENCIAS.md"]
 
 
 def get_store() -> ArtifactStore:
@@ -57,6 +60,16 @@ class ProjectIn(Strict):
     volumetry: Volumetry | None = None
 
 
+class ConsumerIn(Strict):
+    name: str = Field(min_length=1, max_length=120)
+    note: str = Field("", max_length=300)
+
+
+class InputsIn(Strict):
+    consumers: list[ConsumerIn] = Field(max_length=100)
+    period: str = Field("", max_length=200)
+
+
 class RejectIn(Strict):
     comment: str = Field(min_length=1, max_length=5000)
 
@@ -86,17 +99,29 @@ def usage_total(db: Session, discovery_id: int) -> dict:
             "cost_brl": str(sum(priced)) if priced else None}
 
 
+def evidence_info(db: Session, p: m.Project) -> dict | None:
+    version = runner.latest(db, p.id, evidence.EVIDENCE_NAME)
+    if version is None or not p.evidence_stats:
+        return None
+    return {"version": version.version, "sha256": version.sha256, **{
+        k: p.evidence_stats.get(k) for k in ("rows", "executions", "consumers", "omitted")}}
+
+
 def summary(db: Session, p: m.Project) -> dict:
     rnd = last_round(db, p.id)
     return {
         "id": p.id, "name": p.name, "source_kind": p.source_kind, "repo_url": p.repo_url, "branch": p.branch,
         "has_token": p.token_enc is not None, "volumetry": p.volumetry, "status": p.status,
+        "consumers": p.consumers or [], "evidence_period": p.evidence_period,
+        "evidence": evidence_info(db, p),
         "source_ready": p.source_ready, "correction_cycles": p.correction_cycles,
         "created_by": p.created_by, "created_at": p.created_at,
         "discovery": None if rnd is None else {
             "id": rnd.id, "round": rnd.round, "status": rnd.status, "comment": rnd.comment,
             "stop_reason": rnd.stop_reason, "detail": rnd.detail, "rules_total": rnd.rules_total,
             "rules_linked": rnd.rules_linked, "skipped_files": rnd.skipped_files or [],
+            "consumers_total": rnd.consumers_total, "consumers_in_map": rnd.consumers_in_map,
+            "evidence_version": rnd.evidence_version,
             "agent_version": rnd.agent_version, "parameters_version": rnd.parameters_version,
             "usage": usage_total(db, rnd.id)},
         "artifacts": [{"name": n, "version": v.version, "author": v.author, "sha256": v.sha256}
@@ -170,6 +195,65 @@ async def add_source(project_id: int, request: Request, db: Db, user: Lead):
     return summary(db, project)
 
 
+@router.put("/{project_id}/inputs")
+def set_inputs(project_id: int, body: InputsIn, db: Db, user: Lead):
+    """Consumidores que o Tech Lead conhece e o período da captura (E04-REQ-09)."""
+    project = project_or_404(db, project_id)
+    if project.status == m.DISCOVERING:
+        raise HTTPException(409, "running")
+    unique: dict[str, dict] = {}
+    for item in body.consumers:
+        name, note = " ".join(item.name.split()), " ".join(item.note.split())
+        unique.setdefault(name.casefold(), {"name": name, "note": note})
+    project.consumers, project.evidence_period = list(unique.values()), body.period
+    db.commit()
+    return summary(db, project)
+
+
+@router.post("/{project_id}/evidence")
+async def add_evidence(project_id: int, request: Request, db: Db, store: Store, user: Lead):
+    """CSV do SQL Profiler: lido em fluxo de um arquivo temporário, resumido, mascarado e descartado."""
+    project = project_or_404(db, project_id)
+    if project.status == m.DISCOVERING:
+        raise HTTPException(409, "running")
+    settings = get_settings()
+    limit = settings.evidence_max_mb * 1024 * 1024
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > limit:
+        raise HTTPException(422, {"code": "evidence_too_large", "field": "evidence"})
+    tmp_dir = Path(settings.data_dir) / "tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(dir=tmp_dir, suffix=".csv")
+    tmp, size = Path(name), 0
+    try:
+        with os.fdopen(handle, "wb") as out:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > limit:
+                    raise HTTPException(422, {"code": "evidence_too_large", "field": "evidence"})
+                out.write(chunk)
+        try:
+            result = await run_in_threadpool(evidence.parse, tmp, settings.evidence_max_consumers)
+        except evidence.EvidenceError as exc:
+            raise HTTPException(422, {"code": exc.code, "field": "evidence", "detail": exc.detail}) from exc
+    finally:
+        tmp.unlink(missing_ok=True)
+    try:
+        row = runner.save_artifact(db, store, project.id, evidence.EVIDENCE_NAME, evidence.render(result),
+                                   user.username, None, commit=False)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "stale") from exc
+    project.evidence_stats = {"rows": result.rows, "executions": result.executions, "omitted": result.omitted,
+                              "consumers": len(result.consumers) + result.omitted, "apps": result.apps}
+    try:
+        db.commit()
+    except IntegrityError as exc:  # outro envio gravou a mesma versão primeiro
+        db.rollback()
+        raise HTTPException(409, "stale") from exc
+    return summary(db, project)
+
+
 def start_round(db: Session, store: ArtifactStore, project: m.Project, comment: str) -> None:
     agent = runner.require_agent(db)
     params = current(db, "parameters")
@@ -216,7 +300,7 @@ def reject(project_id: int, body: RejectIn, db: Db, store: Store, user: Approver
 
 
 @router.get("/{project_id}/artifacts/{name}")
-def get_artifact(project_id: int, name: ArtifactName, db: Db, store: Store, user: Viewer, version: int | None = None):
+def get_artifact(project_id: int, name: ReadName, db: Db, store: Store, user: Viewer, version: int | None = None):
     project_or_404(db, project_id)
     query = select(m.ArtifactVersion).where(m.ArtifactVersion.project_id == project_id, m.ArtifactVersion.name == name)
     row = db.scalar(query.where(m.ArtifactVersion.version == version) if version else
@@ -228,7 +312,7 @@ def get_artifact(project_id: int, name: ArtifactName, db: Db, store: Store, user
 
 
 @router.get("/{project_id}/artifacts/{name}/versions")
-def artifact_versions(project_id: int, name: ArtifactName, db: Db, user: Viewer):
+def artifact_versions(project_id: int, name: ReadName, db: Db, user: Viewer):
     project_or_404(db, project_id)
     rows = db.scalars(select(m.ArtifactVersion).where(
         m.ArtifactVersion.project_id == project_id, m.ArtifactVersion.name == name,

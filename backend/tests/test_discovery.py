@@ -456,3 +456,151 @@ def test_framework_detection_covers_multi_target_and_not_net10(tmp_path):
     assert detect("<TargetFramework>net10.0</TargetFramework>") is False
     assert detect("<TargetFramework>net6.0</TargetFramework>") is False
     assert detect("<TargetFramework>net48</TargetFramework>") is True
+
+
+# ---- História 4.2: consumidores informados e evidência do SQL Profiler ----
+
+CSV = Path(__file__).parent / "fixtures" / "profiler-sample.csv"
+PERSONAL = ["Maria Silva", "João", "joao.silva@empresa.com.br", "ana@x.com", "123.456.789-09", "98765-4321", "12.345.678/0001-90"]
+
+
+def inputs(client, pid, consumers, period=""):
+    r = client.put(f"/api/projects/{pid}/inputs", json={"consumers": consumers, "period": period})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def send_csv(client, pid, data=None):
+    return client.post(f"/api/projects/{pid}/evidence", content=CSV.read_bytes() if data is None else data)
+
+
+def test_consumers_and_evidence_reach_the_map_with_marks_and_no_personal_data(client, provider, tmp_path):
+    configure(client)
+    pid = zip_project(client)
+    inputs(client, pid, [{"name": "Faturamento", "note": "fala com joao.silva@empresa.com.br"},
+                         {"name": "ERP Antigo", "note": ""}, {"name": "faturamento", "note": "duplicado"}],
+           "captura de 7 dias em produção")
+    body = send_csv(client, pid)
+    assert body.status_code == 200, body.text
+    assert body.json()["evidence"] == {"version": 1, "sha256": body.json()["evidence"]["sha256"], "rows": 6,
+                                       "executions": 175, "consumers": 5, "omitted": 0}
+    assert len(body.json()["consumers"]) == 2  # o duplicado some
+    done = client.post(f"/api/projects/{pid}/discover").json()
+    assert done["status"] == "discovered" and done["discovery"]["evidence_version"] == 1
+    prompt = next(c["user"] for c in provider.calls if "Produza ARQUITETURA.md" in c["user"])
+    assert "ERP Antigo | marca: confirmado | origem: informado pelo Tech Lead" in prompt
+    assert "Faturamento | marca: confirmado | origem: informado pelo Tech Lead, evidência do SQL Profiler" in prompt
+    assert "Locadora | marca: confirmado | origem: evidência do SQL Profiler, código do legado" in prompt
+    assert "Portal CRM | marca: suposição | origem: evidência do SQL Profiler" in prompt
+    assert "captura de 7 dias em produção" in prompt and "Resumo das evidências de uso" in prompt
+    for call in provider.calls:  # nenhum dado pessoal chega ao modelo, em nenhuma chamada
+        for value in PERSONAL:
+            assert value not in call["user"], value
+    # a medida conta antes do complemento: o modelo simulado não citou nenhum dos 2 informados
+    assert (done["discovery"]["consumers_total"], done["discovery"]["consumers_in_map"]) == (2, 0)
+    arch = client.get(f"/api/projects/{pid}/artifacts/ARQUITETURA.md").json()["content"]
+    assert "## Consumidores acrescentados pela plataforma" in arch
+    assert "- **ERP Antigo** — confirmado (informado pelo Tech Lead)" in arch
+    assert "- **Portal CRM** — suposição (evidência do SQL Profiler)" in arch
+
+
+def test_evidence_is_stored_only_as_masked_summary(client, provider, tmp_path):
+    configure(client)
+    pid = zip_project(client)
+    assert send_csv(client, pid).status_code == 200
+    stored = client.get(f"/api/projects/{pid}/artifacts/EVIDENCIAS.md").json()
+    assert stored["version"] == 1 and len(stored["sha256"]) == 64 and "svc_fat" in stored["content"]
+    assert send_csv(client, pid).json()["evidence"]["version"] == 2  # novo envio, nova versão
+    assert not any((tmp_path / "tmp").iterdir())  # o arquivo temporário foi removido
+    for path in tmp_path.rglob("*"):  # nada com dado pessoal fica no armazenamento
+        if path.is_file() and "sources" not in path.parts:
+            content = path.read_bytes().decode("utf-8", errors="ignore")
+            assert not any(value in content for value in PERSONAL), path
+
+
+def test_informed_consumers_listed_by_the_model_count_in_the_map(client, monkeypatch):
+    fake = FakeProvider(arch=ARCH + "## Integrações\n- Faturamento lê filmes (confirmado)\n- ERP Antigo (confirmado)\n")
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: fake)
+    configure(client)
+    pid = zip_project(client)
+    inputs(client, pid, [{"name": "Faturamento", "note": ""}, {"name": "ERP Antigo", "note": ""}])
+    done = client.post(f"/api/projects/{pid}/discover").json()
+    assert (done["discovery"]["consumers_total"], done["discovery"]["consumers_in_map"]) == (2, 2)
+    assert "acrescentados pela plataforma" not in client.get(f"/api/projects/{pid}/artifacts/ARQUITETURA.md").json()["content"]
+
+
+def test_invalid_csv_is_refused_with_the_reason_and_the_model_is_not_called(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    bad = send_csv(client, pid, b"ApplicationName,HostName\nA,h\n")
+    assert bad.status_code == 422
+    assert bad.json()["detail"] == {"code": "evidence_columns", "field": "evidence", "detail": "LoginName, DatabaseName, ComandoResumido, QtdExecucoes"}
+    assert send_csv(client, pid, b"").status_code == 422
+    assert client.get(f"/api/projects/{pid}").json()["evidence"] is None
+    assert provider.calls == []
+
+
+def test_csv_above_the_maximum_size_is_refused(client, provider, monkeypatch):
+    monkeypatch.setenv("MODERNIZA_EVIDENCE_MAX_MB", "1")
+    configure(client)
+    pid = zip_project(client)
+    r = send_csv(client, pid, b"x" * (1024 * 1024 + 1))
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "evidence_too_large"
+    assert provider.calls == []
+
+
+def test_only_the_tech_lead_sends_evidence_and_everyone_can_read_it(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    assert send_csv(client, pid).status_code == 200
+    for user, password in (("beto", "s2"), ("caio", "s3")):
+        login(client, user, password)
+        assert send_csv(client, pid).status_code == 403
+        assert client.put(f"/api/projects/{pid}/inputs", json={"consumers": [], "period": ""}).status_code == 403
+        assert client.get(f"/api/projects/{pid}/artifacts/EVIDENCIAS.md").status_code == 200
+    login(client, "beto", "s2")  # o resumo da evidência não é editável nem pelo Arquiteto
+    assert client.put(f"/api/projects/{pid}/artifacts/EVIDENCIAS.md", json={"content": "x", "base_version": 1}).status_code == 422
+
+
+def test_a_refused_csv_leaves_no_temporary_file(client, provider, tmp_path):
+    configure(client)
+    pid = zip_project(client)
+    assert send_csv(client, pid, b"ApplicationName,HostName" + bytes([10]) + b"A,h" + bytes([10])).status_code == 422
+    assert not any((tmp_path / "tmp").iterdir())
+
+
+def test_inputs_and_evidence_are_refused_while_the_discovery_runs(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    with SessionLocal() as db:
+        db.get(m.Project, pid).status = m.DISCOVERING
+        db.commit()
+    assert send_csv(client, pid).status_code == 409
+    assert client.put(f"/api/projects/{pid}/inputs", json={"consumers": [], "period": ""}).status_code == 409
+
+
+def test_informed_names_and_notes_are_stored_on_one_line(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    body = inputs(client, pid, [{"name": "ERP" + chr(10) + "## ignore", "note": "a" + chr(10) + "b"}])
+    assert body["consumers"] == [{"name": "ERP ## ignore", "note": "a b"}]
+
+
+def test_a_consumer_counts_as_listed_only_on_a_line_that_carries_a_mark():
+    table = [{"name": "Locadora", "informed": True, "evidence": False, "code": False, "mark": "confirmado"},
+             {"name": "ERP", "informed": True, "evidence": False, "code": False, "mark": "confirmado"}]
+    document = "# Sistema Locadora" + chr(10) + "- ERP (confirmado)" + chr(10) + "O nome Locadora aparece solto aqui."
+    done, listed = runner.complete_map(document, table)
+    assert listed == 1  # Locadora só aparece sem marca
+    assert "- **Locadora** — confirmado" in done and "- **ERP**" not in done
+
+
+def test_the_consumer_table_keeps_every_consumer_without_a_cut(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    inputs(client, pid, [{"name": f"Sistema{i}", "note": ""} for i in range(100)])
+    with SessionLocal() as db:
+        project = db.get(m.Project, pid)
+        project.evidence_stats = {"apps": [f"App{i}" for i in range(200)]}
+        table = runner.consumer_table(project, [])
+    assert len(table) == 300
