@@ -224,6 +224,17 @@ def test_rejection_runs_again_with_comment_and_history_without_correction_cycle(
     assert client.get(f"/api/projects/{pid}/artifacts/ARQUITETURA.md?version=1").status_code == 200
 
 
+def test_free_text_reaches_the_prompt_masked(client, provider):
+    configure(client)
+    pid = zip_project(client, volumetry={"records": "contato ana@x.com, CPF 123.456.789-09"})
+    client.post(f"/api/projects/{pid}/discover")
+    assert "ana@x.com" not in provider.calls[0]["user"] and "[EMAIL]" in provider.calls[0]["user"]
+    login(client, "beto", "s2")
+    client.post(f"/api/projects/{pid}/reject", json={"comment": "Falar com bia@y.com ou 987.654.321-00"})
+    second = provider.calls[2]["user"]
+    assert "bia@y.com" not in second and "987.654.321-00" not in second and "[EMAIL]" in second and "[CPF]" in second
+
+
 def test_usage_per_call_with_price_and_without(client, provider):
     configure(client, params=PRICES)
     pid = zip_project(client)
