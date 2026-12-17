@@ -28,3 +28,19 @@
 - source_plan: story-o-mapa-de-dependencias-mostra-cada-consumidor-com-suas-evide-plan.md
   summary: Se o processo morrer no meio do envio do CSV, o arquivo bruto fica em `data/tmp` sem limpeza na partida.
   evidence: O `finally` do envio cobre erros normais, mas não a morte do processo; limpar `data/tmp` ao iniciar a API e o worker.
+
+- source_plan: story-o-tech-lead-e-o-arquiteto-decidem-a-estrategia-do-banco-plan.md
+  summary: Se a escolha muda de "migrar" para "manter", a seção de satélites continua em ARQUITETURA.md até alguém editá-la.
+  evidence: Trocar para "manter" não chama o modelo (decisão da 4.3); a plataforma não reescreve o documento. Avaliar remover a seção ou avisar o editor.
+- source_plan: story-o-tech-lead-e-o-arquiteto-decidem-a-estrategia-do-banco-plan.md
+  summary: O registro lista os bancos de cada aplicação juntos, num campo só; legado com vários bancos por aplicação não tem uma linha por banco.
+  evidence: Open question da 4.3 (dono: produto), antes do primeiro legado real com vários bancos.
+- source_plan: story-o-tech-lead-e-o-arquiteto-decidem-a-estrategia-do-banco-plan.md
+  summary: Execuções e bancos por aplicação vêm do resumo do CSV, que corta em 200 consumidores; aplicações só nos cortados ficam com 0 execuções e "não informado".
+  evidence: Limite da 4.2 (consumidores omitidos); o resumo já informa quantos ficaram de fora.
+- source_plan: story-o-tech-lead-e-o-arquiteto-decidem-a-estrategia-do-banco-plan.md
+  summary: A confirmação da estratégia não guarda qual escolha, justificativa ou rodada o aprovador viu; uma tela desatualizada pode confirmar a escolha nova sem tê-la visto.
+  evidence: Revisão da 4.3; exige duas pessoas ao mesmo tempo e o E03 amarra a aprovação à versão do documento; amarrar a confirmação à escolha (por exemplo, enviar a data da escolha) na hora do E03.
+- source_plan: story-o-tech-lead-e-o-arquiteto-decidem-a-estrategia-do-banco-plan.md
+  summary: `complete_map` (4.2) confere o consumidor por nome contido na linha; um nome curto ("CRM") passa por outro mais longo ("Portal CRM"). A 4.3 corrigiu o mesmo problema só em `complete_plan`.
+  evidence: Revisão da 4.3; trocar `complete_map` pela regra de início de linha mudaria o comportamento já aprovado da 4.2.

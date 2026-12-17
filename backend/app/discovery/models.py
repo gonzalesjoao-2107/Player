@@ -25,6 +25,7 @@ class Project(Base):
     consumers: Mapped[list | None] = mapped_column(JSON, nullable=True)
     evidence_period: Mapped[str] = mapped_column(String(200), default="")
     evidence_stats: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # do último CSV resumido
+    db_strategy: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # escolha, justificativa e confirmações (4.3)
     status: Mapped[str] = mapped_column(String(16), default=CREATED)
     source_ready: Mapped[bool] = mapped_column(default=False)
     # Ciclos de correção (INV-6) pertencem à Construção; a rejeição da Descoberta não os soma (INV-31).
@@ -55,6 +56,7 @@ class Discovery(Base):
     consumers_total: Mapped[int | None] = mapped_column(nullable=True)
     consumers_in_map: Mapped[int | None] = mapped_column(nullable=True)
     evidence_version: Mapped[int | None] = mapped_column(nullable=True)
+    consumer_map: Mapped[list | None] = mapped_column(JSON, nullable=True)  # aplicações do mapa da rodada (4.3)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

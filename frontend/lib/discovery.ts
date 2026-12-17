@@ -13,9 +13,16 @@ export type Project = {
   consumers: Consumer[]; evidence_period: string;
   evidence: { version: number; rows: number; executions: number; consumers: number; omitted: number } | null;
   discovery: DiscoveryRound | null; artifacts: { name: string; version: number; author: string }[];
+  strategy: Strategy;
 };
-export type Consumer = { name: string; note: string };
-export type ArtifactName = "ARQUITETURA.md" | "HISTORIAS.md" | "EVIDENCIAS.md";
+export type Strategy = {
+  offered: boolean; limit: number; apps: number; choice: "keep" | "migrate" | null; reason: string;
+  author: string | null; at: string | null; registry_version: number | null;
+  confirmations: Partial<Record<"tech_lead" | "architect", { by: string; at: string }>>;
+};
+export type Size = "pequeno" | "medio" | "grande";
+export type Consumer = { name: string; note: string; size?: Size };
+export type ArtifactName = "ARQUITETURA.md" | "HISTORIAS.md" | "EVIDENCIAS.md" | "BANCOS-MANTIDOS.md";
 export type Artifact = { name: ArtifactName; version: number; author: string; content: string };
 export type NewProject = {
   name: string; source_kind: "git" | "zip"; repo_url: string; branch: string; token?: string;
@@ -36,6 +43,9 @@ export const discovery = {
     call<Project>(`${base(id)}/inputs`, { method: "PUT", body: JSON.stringify({ consumers, period }) }, csrf),
   evidence: (id: number, file: File, csrf: string) =>
     upload<Project>(`${base(id)}/evidence`, file, csrf, "text/csv"),
+  strategy: (id: number, choice: "keep" | "migrate", reason: string, csrf: string) =>
+    call<Project>(`${base(id)}/strategy`, { method: "PUT", body: JSON.stringify({ choice, reason }) }, csrf),
+  confirm: (id: number, csrf: string) => call<Project>(`${base(id)}/strategy/confirm`, { method: "POST" }, csrf),
   run: (id: number, csrf: string) => call<Project>(`${base(id)}/discover`, { method: "POST" }, csrf),
   reject: (id: number, comment: string, csrf: string) =>
     call<Project>(`${base(id)}/reject`, { method: "POST", body: JSON.stringify({ comment }) }, csrf),

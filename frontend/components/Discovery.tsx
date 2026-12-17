@@ -3,12 +3,24 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, type Me } from "@/lib/api";
 import {
-  discovery, statusLabels, type Artifact, type ArtifactName, type NewProject, type Project,
+  discovery, statusLabels, type Artifact, type ArtifactName, type Consumer, type NewProject, type Project, type Size,
 } from "@/lib/discovery";
 import { errorMessage, translate, type Translate } from "@/lib/settings";
 import { usePrefs } from "./Prefs";
 
 const names: ArtifactName[] = ["ARQUITETURA.md", "HISTORIAS.md"];
+const SIZES: Record<string, Size> = { pequeno: "pequeno", medio: "medio", médio: "medio", grande: "grande" };
+const SIZE_LABEL: Record<Size, string> = { pequeno: "pequeno", medio: "médio", grande: "grande" };
+
+// "nome | porte | nota": o porte (pequeno, médio ou grande) é opcional; qualquer outro segundo campo é nota.
+export function parseConsumer(line: string): Consumer | null {
+  const [name, ...rest] = line.split("|");
+  const size = SIZES[(rest[0] ?? "").trim().toLowerCase()];
+  const note = (size ? rest.slice(1) : rest).join("|").trim().slice(0, 300);
+  return name.trim() ? { name: name.trim().slice(0, 120), note, ...(size ? { size } : {}) } : null;
+}
+
+const formatConsumer = (c: Consumer) => [c.name, c.size ? SIZE_LABEL[c.size] : "", c.note].filter(Boolean).join(" | ");
 const PROFILER_SQL = `SELECT
     ApplicationName, HostName, LoginName, DatabaseName,
     LEFT(CAST(TextData AS NVARCHAR(MAX)), 500) AS ComandoResumido,
@@ -138,6 +150,9 @@ function ProjectView({ project: p, me, tr, busy, lead, approver, act, setError }
     {canRun && <button type="button" className="primary" disabled={busy}
       onClick={() => act(() => discovery.run(p.id, csrf))}>{tr("Rodar a Descoberta", "Run Discovery")}</button>}
     {d && <Summary d={d} tr={tr} />}
+    {p.strategy?.offered && p.status === "discovered" && <Strategy
+      key={`${p.strategy.choice}:${p.strategy.reason}:${p.strategy.at}`} project={p} me={me} tr={tr}
+      approver={approver} busy={busy} act={act} />}
     {p.artifacts.length > 0 && <Documents project={p} tr={tr} edit={approver} csrf={csrf} setError={setError} />}
     {approver && p.status === "discovered" && <div className="history">
       <label>{tr("Comentário para rejeitar a Descoberta", "Comment to reject Discovery")}
@@ -152,16 +167,14 @@ function Evidence({ project: p, tr, lead, busy, act, csrf }: {
   project: Project; tr: Translate; lead: boolean; busy: boolean; csrf: string;
   act: (work: () => Promise<Project>) => Promise<void>;
 }) {
-  const [text, setText] = useState(p.consumers.map((c) => c.note ? `${c.name} | ${c.note}` : c.name).join("\n"));
+  const [text, setText] = useState(p.consumers.map(formatConsumer).join("\n"));
   const [period, setPeriod] = useState(p.evidence_period);
   const [file, setFile] = useState<File>();
-  const parse = () => text.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
-    const [name, ...rest] = line.split("|");
-    return { name: name.trim().slice(0, 120), note: rest.join("|").trim().slice(0, 300) };
-  }).filter((c) => c.name).slice(0, 100);
+  const parse = () => text.split("\n").map((line) => line.trim()).filter(Boolean)
+    .map(parseConsumer).filter((c): c is Consumer => c !== null).slice(0, 100);
   return <section className="history" aria-label={tr("Consumidores e evidências", "Consumers and evidence")}>
     <h3>{tr("Consumidores e evidências", "Consumers and evidence")}</h3>
-    <label>{tr("Consumidores que você conhece (um por linha; nota opcional depois de |)", "Consumers you know (one per line; optional note after |)")}
+    <label>{tr("Consumidores que você conhece (um por linha: nome | porte | nota; porte pequeno, médio ou grande e nota são opcionais)", "Consumers you know (one per line: name | size | note; size small, medium or large and note are optional)")}
       <textarea value={text} rows={4} readOnly={!lead} onChange={(e) => setText(e.target.value)} /></label>
     <label>{tr("Período da captura (opcional)", "Capture period (optional)")}
       <input value={period} maxLength={200} readOnly={!lead} onChange={(e) => setPeriod(e.target.value)} /></label>
@@ -186,6 +199,43 @@ function Evidence({ project: p, tr, lead, busy, act, csrf }: {
   </section>;
 }
 
+const ROLE_LABEL: Record<string, [string, string]> = { tech_lead: ["Tech Lead", "Tech Lead"], architect: ["Arquiteto", "Architect"] };
+
+function Strategy({ project: p, me, tr, approver, busy, act }: {
+  project: Project; me: Me; tr: Translate; approver: boolean; busy: boolean;
+  act: (work: () => Promise<Project>) => Promise<void>;
+}) {
+  const s = p.strategy;
+  const [choice, setChoice] = useState<"keep" | "migrate">(s.choice ?? "keep");
+  const [reason, setReason] = useState(s.reason);
+  const mine = s.confirmations[me.role as "tech_lead" | "architect"];
+  return <section className="history" aria-label={tr("Estratégia do banco", "Database strategy")}>
+    <h3>{tr("Estratégia do banco", "Database strategy")}</h3>
+    <p>{s.apps} {tr("aplicações usam o banco (limite", "applications use the database (limit")} {s.limit}). {tr(
+      "Mantenha o banco e migre depois, ou migre o banco e priorize as aplicações satélites.",
+      "Keep the database and migrate later, or migrate the database and prioritise the satellite applications.")}</p>
+    <fieldset disabled={!approver || busy}>
+      <label><input type="radio" name="db-choice" checked={choice === "keep"} onChange={() => setChoice("keep")} />
+        {tr("Manter o banco", "Keep the database")}</label>
+      <label><input type="radio" name="db-choice" checked={choice === "migrate"} onChange={() => setChoice("migrate")} />
+        {tr("Migrar o banco", "Migrate the database")}</label>
+      <label>{tr("Justificativa", "Reason")}
+        <textarea value={reason} rows={3} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></label>
+    </fieldset>
+    {approver && <div className="actions"><button type="button" className="primary" disabled={busy || !reason.trim()}
+      onClick={() => act(() => discovery.strategy(p.id, choice, reason.trim(), me.csrf_token))}>
+      {tr("Registrar a escolha", "Record the choice")}</button></div>}
+    {s.choice && <>
+      <p>{tr("Escolha registrada", "Recorded choice")}: {s.choice === "keep" ? tr("manter o banco", "keep the database") : tr("migrar o banco", "migrate the database")}
+        {" "}({s.author})</p>
+      <ul>{(["tech_lead", "architect"] as const).map((role) => <li key={role}>{tr(...ROLE_LABEL[role])}: {s.confirmations[role]
+        ? `${tr("confirmou", "confirmed")} (${s.confirmations[role]!.by})` : tr("pendente", "pending")}</li>)}</ul>
+      {approver && !mine && <button type="button" className="secondary" disabled={busy}
+        onClick={() => act(() => discovery.confirm(p.id, me.csrf_token))}>{tr("Confirmar a escolha", "Confirm the choice")}</button>}
+    </>}
+  </section>;
+}
+
 function Summary({ d, tr }: { d: NonNullable<Project["discovery"]>; tr: Translate }) {
   const stopped = d.stop_reason && errorMessage(new ApiError(0, d.stop_reason), tr);
   return <section className="probe" aria-label={tr("Resumo da rodada", "Round summary")}>
@@ -206,13 +256,16 @@ function Summary({ d, tr }: { d: NonNullable<Project["discovery"]>; tr: Translat
 function Documents({ project, tr, edit, csrf, setError }:
   { project: Project; tr: Translate; edit: boolean; csrf: string; setError: (e: unknown) => void }) {
   const [name, setName] = useState<ArtifactName>("ARQUITETURA.md");
-  const tabs = project.evidence ? [...names, "EVIDENCIAS.md" as ArtifactName] : names;
-  const readOnly = name === "EVIDENCIAS.md";
+  const registry = project.strategy?.registry_version;
+  const tabs: ArtifactName[] = [...names, ...(project.evidence ? ["EVIDENCIAS.md" as const] : []),
+    ...(registry ? ["BANCOS-MANTIDOS.md" as const] : [])];
+  const readOnly = name === "EVIDENCIAS.md" || name === "BANCOS-MANTIDOS.md";
   const [doc, setDoc] = useState<Artifact>();
   const [versions, setVersions] = useState<{ version: number; author: string }[]>([]);
   const [text, setText] = useState("");
   const [saved, setSaved] = useState(false);
-  const version = readOnly ? project.evidence?.version : project.artifacts.find((a) => a.name === name)?.version;
+  const version = name === "EVIDENCIAS.md" ? project.evidence?.version : name === "BANCOS-MANTIDOS.md" ? registry
+    : project.artifacts.find((a) => a.name === name)?.version;
   const load = useCallback((v?: number) => Promise.all([discovery.artifact(project.id, name, v), discovery.versions(project.id, name)])
     .then(([a, list]) => { setDoc(a); setText(a.content); setVersions(list); setSaved(false); }).catch(setError),
   [project.id, name, setError]);
