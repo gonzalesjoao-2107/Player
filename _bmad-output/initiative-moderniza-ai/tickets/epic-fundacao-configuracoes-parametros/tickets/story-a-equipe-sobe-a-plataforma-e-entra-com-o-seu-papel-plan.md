@@ -3,7 +3,7 @@ title: 'A equipe sobe a plataforma e entra com o seu papel'
 type: feature
 ticket: '1'
 created: '2026-12-09'
-status: built
+status: done
 baseline_revision: 'cc7493849e872f6882fc1eed0bc49fa1ece4eaec'
 route: full
 route_source: auto

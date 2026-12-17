@@ -3,7 +3,7 @@ title: 'O Tech Lead recebe ARQUITETURA.md e HISTORIAS.md de um legado'
 type: feature
 ticket: 'story-o-tech-lead-recebe-arquitetura-md-e-historias-md-de-um-legado'
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: 'e6b0177eb2211b29804545befcd9c84ed6315eaa'
 route: full
 route_source: pinned

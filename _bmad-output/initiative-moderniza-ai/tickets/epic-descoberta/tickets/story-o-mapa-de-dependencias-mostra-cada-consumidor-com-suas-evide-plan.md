@@ -3,7 +3,7 @@ title: 'Mapa de dependências com consumidores informados e evidências do SQL P
 type: feature
 ticket: '2'
 created: '2026-12-16'
-status: built
+status: done
 baseline_revision: '5d90a11303f96c33e7642130f41689b67ea210ae'
 route: full
 route_source: pinned

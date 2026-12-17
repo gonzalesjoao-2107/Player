@@ -3,7 +3,7 @@ title: 'Estratégia do banco: manter ou migrar, com o registro e o plano das sat
 type: feature
 ticket: '3'
 created: '2026-12-17'
-status: built
+status: done
 baseline_revision: '60587afb9aeded450ed99503371cf68ee006cde7'
 route: full
 route_source: pinned
