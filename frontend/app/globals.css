@@ -87,3 +87,5 @@ button:disabled{opacity:.56;cursor:default}
 .views button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
 .workspace nav button small{display:block;font-size:11px;opacity:.8}
 .workspace nav button.secondary{justify-content:center}
+
+.workspace pre{max-width:100%;overflow-x:auto;padding:10px;background:var(--bg,#0b1020);border:1px solid var(--line);border-radius:7px;font-size:12px}
