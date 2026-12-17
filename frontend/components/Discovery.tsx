@@ -215,9 +215,9 @@ function Strategy({ project: p, me, tr, approver, busy, act }: {
       "Mantenha o banco e migre depois, ou migre o banco e priorize as aplicações satélites.",
       "Keep the database and migrate later, or migrate the database and prioritise the satellite applications.")}</p>
     <fieldset disabled={!approver || busy}>
-      <label><input type="radio" name="db-choice" checked={choice === "keep"} onChange={() => setChoice("keep")} />
+      <label className="choice"><input type="radio" name="db-choice" checked={choice === "keep"} onChange={() => setChoice("keep")} />
         {tr("Manter o banco", "Keep the database")}</label>
-      <label><input type="radio" name="db-choice" checked={choice === "migrate"} onChange={() => setChoice("migrate")} />
+      <label className="choice"><input type="radio" name="db-choice" checked={choice === "migrate"} onChange={() => setChoice("migrate")} />
         {tr("Migrar o banco", "Migrate the database")}</label>
       <label>{tr("Justificativa", "Reason")}
         <textarea value={reason} rows={3} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></label>
