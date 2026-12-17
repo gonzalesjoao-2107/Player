@@ -115,6 +115,12 @@ MARKS = ("confirmado", "suposição", "suposicao")
 ADDED_NOTE = ("\n\n## Consumidores acrescentados pela plataforma\n\nEstes consumidores não apareceram no mapa "
               "gerado pelo agente:\n\n")
 ORIGINS = {"informed": "informado pelo Tech Lead", "evidence": "evidência do SQL Profiler", "code": "código do legado"}
+SIZE_LABELS = {"pequeno": "pequeno", "medio": "médio", "grande": "grande"}
+REGISTRY = "BANCOS-MANTIDOS.md"
+LIST_MARKER = re.compile(r"^[\s|#>*_-]*(?:\d+[.)]\s+)?[\s*_]*")
+PLAN_HEAD = "## Plano das aplicações satélites"
+PLAN_ADDED = ("\n\n## Aplicações satélites acrescentadas pela plataforma\n\nO plano gerado pelo agente não citou "
+              "estas aplicações:\n\n")
 
 
 def mask_name(text: str) -> str:
@@ -129,11 +135,16 @@ def consumer_table(project: m.Project, files: list[tuple[str, str]], assume_code
         name = mask_name(item["name"])
         if not name:
             continue
-        table.setdefault(name.casefold(), {"name": name, "informed": True, "evidence": False})
-    for name in (project.evidence_stats or {}).get("apps", []):
-        entry = table.setdefault(name.casefold(), {"name": name, "informed": False, "evidence": True})
+        table.setdefault(name.casefold(), {"name": name, "informed": True, "evidence": False,
+                                           "size": item.get("size", "")})
+    stats = project.evidence_stats or {}
+    for name in stats.get("apps", []):
+        entry = table.setdefault(name.casefold(), {"name": name, "informed": False, "evidence": True, "size": ""})
         entry["evidence"] = True
+    app_stats = {k.casefold(): v for k, v in stats.get("app_stats", {}).items()}
     for key, entry in table.items():
+        found = app_stats.get(key, {})
+        entry["executions"], entry["databases"] = found.get("executions", 0), found.get("databases", [])
         entry["code"] = assume_code or (len(key) >= 3 and key in code)
         entry["mark"] = "confirmado" if entry["informed"] or (entry["evidence"] and entry["code"]) else "suposição"
     return list(table.values())
@@ -153,6 +164,8 @@ def consumers_text(project: m.Project, table: list[dict], evidence_text: str) ->
         for entry in table:
             note = notes.get(entry["name"].casefold())
             lines.append(f"- {entry['name']} | marca: {entry['mark']} | origem: {origins(entry)}"
+                         + (f" | porte: {SIZE_LABELS[entry['size']]}" if entry["size"] in SIZE_LABELS else "")
+                         + (f" | execuções: {entry['executions']}" if entry["executions"] else "")
                          + (f" | nota: {note}" if note else ""))
         parts.append("Consumidores do banco (a marca foi definida pela plataforma):\n" + "\n".join(lines))
     if evidence_text:
@@ -171,6 +184,67 @@ def complete_map(architecture: str, table: list[dict]) -> tuple[str, int]:
         architecture += ADDED_NOTE + "\n".join(
             f"- **{e['name']}** — {e['mark']} ({origins(e)})" for e in missing) + "\n"
     return architecture, listed
+
+
+def strategy_text(project: m.Project, table: list[dict]) -> str:
+    """Quando a escolha é migrar, pede ao modelo o plano das satélites (INV-14)."""
+    strategy = project.db_strategy or {}
+    if strategy.get("choice") != "migrate" or not table:
+        return ""
+    apps = "\n".join(f"- {e['name']}" for e in table)
+    return (f"Estratégia do banco decidida pelo Tech Lead e pelo Arquiteto: MIGRAR o banco. "
+            f"Justificativa: {mask_name(strategy.get('reason', ''))}\n"
+            f'Acrescente a seção "{PLAN_HEAD}" com uma linha para cada aplicação abaixo, no formato '
+            '"- **<nome>** — prioridade <N> — adaptação: <texto>". Prioridade 1 é a primeira a modernizar; '
+            "considere as execuções e o porte. A aplicação principal do legado pode ter \"adaptação: nenhuma\".\n"
+            f"Aplicações:\n{apps}")
+
+
+def plan_section(architecture: str) -> list[str]:
+    head, lines, found = PLAN_HEAD.casefold(), [], False
+    for line in architecture.splitlines():
+        if found and line.startswith("## "):
+            break
+        if found:
+            lines.append(line)
+        elif line.casefold().startswith(head):
+            found = True
+    return lines
+
+
+def starts_with_name(line: str, name: str) -> bool:
+    """A linha do plano começa pelo nome (depois de marcador de lista, negrito ou barra de tabela), sem prefixo de outro nome."""
+    text, name = LIST_MARKER.sub("", line), name.casefold()
+    return text.startswith(name) and not text[len(name):len(name) + 1].isalnum()
+
+
+def complete_plan(architecture: str, table: list[dict]) -> str:
+    """Acrescenta ao plano as aplicações que o modelo não citou: uma linha com o nome e a prioridade (INV-14)."""
+    section = [line.casefold() for line in plan_section(architecture)]
+    missing = [e for e in table if not any(starts_with_name(line, e["name"]) and "prioridade" in line
+                                           for line in section)]
+    if missing:
+        architecture += PLAN_ADDED + "\n".join(
+            f"- **{e['name']}** — prioridade a definir — adaptação: a detalhar ({e['mark']})" for e in missing) + "\n"
+    return architecture
+
+
+def cell(text: str) -> str:
+    return " ".join(str(text).replace("|", "/").split())
+
+
+def render_registry(project: m.Project, consumer_map: list[dict]) -> str:
+    """Registro das aplicações e do banco que cada uma usa, quando o banco legado é mantido (INV-23)."""
+    strategy = project.db_strategy or {}
+    lines = ["# Bancos mantidos e aplicações envolvidas", "",
+             "Estratégia: manter o banco legado e migrá-lo depois.",
+             f"Justificativa: {cell(mask_name(strategy.get('reason', '')))}",
+             f"Registrado por {strategy.get('author', '-')} em {strategy.get('at', '-')}.", "",
+             "| Aplicação | Banco | Marca | Execuções |", "| --- | --- | --- | --- |"]
+    for e in consumer_map:
+        lines.append(f"| {cell(e['name'])} | {cell(', '.join(e.get('databases') or []) or 'não informado')} "
+                     f"| {e['mark']} | {e.get('executions', 0)} |")
+    return "\n".join(lines) + "\n"
 
 
 def finish(db: Session, project: m.Project, discovery: m.Discovery, status: str, reason: str = "",
@@ -205,7 +279,9 @@ def _run(db: Session, project_id: int, discovery_id: int, store: ArtifactStore, 
         evidence_text = store.get(evidence_row.sha256).decode() if evidence_row else ""
         base = [volumetry_text(project), previous_context(db, store, project, discovery)]
         # A tabela final precisa do código lido; aqui só reserva o espaço dela no orçamento.
-        extra = "\n\n".join(filter(None, base + [consumers_text(project, consumer_table(project, [], assume_code=True), evidence_text)]))
+        reserve = consumer_table(project, [], assume_code=True)
+        extra = "\n\n".join(filter(None, base + [consumers_text(project, reserve, evidence_text),
+                                                  strategy_text(project, reserve)]))
         # O texto do legado cabe no contexto que sobra do limite de tokens (aprox. 3 bytes por token),
         # depois de descontar a volumetria e o histórico de rodadas anteriores.
         budget = max(0, (agent.token_limit - 2 * agent.max_tokens) * 3 - len(extra.encode()))
@@ -221,7 +297,8 @@ def _run(db: Session, project_id: int, discovery_id: int, store: ArtifactStore, 
                                                             if len(cut) > MAX_CUT_IN_PROMPT else "")) if cut else ""
         table = consumer_table(project, selection.files)
         discovery.evidence_version = evidence_row.version if evidence_row else None
-        known = "\n\n".join(filter(None, base + [consumers_text(project, table, evidence_text)]))
+        known = "\n\n".join(filter(None, base + [consumers_text(project, table, evidence_text),
+                                                  strategy_text(project, table)]))
         context = "\n\n".join(filter(None, [known, omitted, legacy_context(selection.files)]))
 
         meter.check()
@@ -236,6 +313,8 @@ def _run(db: Session, project_id: int, discovery_id: int, store: ArtifactStore, 
         if selection.dotnet_framework and ".NET 10" not in architecture:
             architecture += DOTNET_NOTE
         architecture, listed = complete_map(architecture, table)
+        if (project.db_strategy or {}).get("choice") == "migrate":
+            architecture = complete_plan(architecture, table)
         if cut:
             architecture += CUT_NOTE + "\n".join(f"- {s}" for s in cut[:MAX_CUT_IN_DOC]) + (
                 f"\n- … e mais {len(cut) - MAX_CUT_IN_DOC}" if len(cut) > MAX_CUT_IN_DOC else "") + "\n"
@@ -256,9 +335,13 @@ def _run(db: Session, project_id: int, discovery_id: int, store: ArtifactStore, 
     rules = set(RULE.findall(architecture))
     discovery.rules_total, discovery.rules_linked = len(rules), len(rules & set(RULE.findall(stories)))
     discovery.consumers_total, discovery.consumers_in_map = sum(1 for e in table if e["informed"]), listed
+    discovery.consumer_map = table
     # Os dois documentos entram na mesma transação: ou ficam os dois, ou nenhum.
     save_artifact(db, store, project.id, ARCH, architecture, "agent:discovery", discovery.id, commit=False)
     save_artifact(db, store, project.id, STORIES, stories, "agent:discovery", discovery.id, commit=False)
+    if (project.db_strategy or {}).get("choice") == "keep":  # sem modelo: o registro sai do mapa da rodada
+        save_artifact(db, store, project.id, REGISTRY, render_registry(project, table), "platform", discovery.id,
+                      commit=False)
     db.commit()
     consumed = meter.consumed()
     # A segunda chamada pode passar do limite: o teto confere antes de cada chamada, não durante.

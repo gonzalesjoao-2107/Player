@@ -113,6 +113,9 @@ const errors: Record<string, [string, string]> = {
   evidence_empty: ["O CSV não tem linhas de dados.", "The CSV has no data rows."],
   evidence_count: ["QtdExecucoes precisa ser um inteiro, a partir de zero, na linha", "QtdExecucoes must be a whole number, zero or more, on line"],
   evidence_encoding: ["O CSV não está em UTF-8 nem em UTF-16.", "The CSV is not UTF-8 or UTF-16."],
+  strategy_not_offered: ["O mapa tem menos aplicações que o limite; a escolha do banco não se aplica.", "The map has fewer applications than the limit; the database choice does not apply."],
+  strategy_unchanged: ["A escolha e a justificativa são as mesmas já registradas. Mude uma delas ou rejeite a Descoberta com um comentário.", "The choice and reason are the ones already recorded. Change one, or reject Discovery with a comment."],
+  no_strategy: ["Registre a escolha antes de confirmar.", "Record the choice before confirming."],
   evidence_format: ["O CSV está malformado ou tem uma célula grande demais na linha", "The CSV is malformed or has a cell that is too large on line"],
 };
 

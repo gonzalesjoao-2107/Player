@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrefsProvider } from "./Prefs";
-import { Discovery } from "./Discovery";
+import { Discovery, parseConsumer } from "./Discovery";
 
 const lead = { username: "ana", role: "tech_lead", backup_notice_pending: false, csrf_token: "csrf" };
 const manager = { ...lead, username: "caio", role: "manager" };
@@ -15,7 +15,11 @@ const project = {
     rules_linked: 2, skipped_files: [], consumers_total: 2, consumers_in_map: 1, evidence_version: null, usage: { calls: 2, input_tokens: 2000, output_tokens: 1000, cost_brl: "105.0" } },
   artifacts: [{ name: "ARQUITETURA.md", version: 1, author: "agent:discovery" },
     { name: "HISTORIAS.md", version: 1, author: "agent:discovery" }],
+  strategy: { offered: false, limit: 2, apps: 1, choice: null, reason: "", author: null, at: null, registry_version: null, confirmations: {} },
 };
+const offered = { ...project, strategy: { ...project.strategy, offered: true, apps: 3 } };
+const chosen = { ...offered, strategy: { ...offered.strategy, choice: "keep", reason: "Menos risco", author: "beto", at: "2026-12-17T10:00:00",
+  confirmations: { architect: { by: "beto", at: "2026-12-17T10:01:00" } } } };
 
 function api(extra: (url: string, init?: RequestInit) => Response | undefined = () => undefined) {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
@@ -126,5 +130,64 @@ describe("Discovery", () => {
     expect((await screen.findByLabelText(/Consumidores que você conhece/) as HTMLTextAreaElement).readOnly).toBe(true);
     expect(screen.queryByRole("button", { name: "Enviar CSV" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Salvar consumidores" })).toBeNull();
+  });
+
+  it("reads the size from the consumer line and keeps old lines as notes", () => {
+    expect(parseConsumer("Faturamento | grande | fala com o time")).toEqual({ name: "Faturamento", note: "fala com o time", size: "grande" });
+    expect(parseConsumer("ERP | Médio")).toEqual({ name: "ERP", note: "", size: "medio" });
+    expect(parseConsumer("ERP | grande demais | x")).toEqual({ name: "ERP", note: "grande demais | x" });
+    expect(parseConsumer("Portal")).toEqual({ name: "Portal", note: "" });
+    expect(parseConsumer(" | só nota")).toBeNull();
+  });
+
+  it("sends the size with the consumers", async () => {
+    const fetch = api((url) => url.endsWith("/inputs") ? Response.json(project) : undefined);
+    const user = await open();
+    await user.type(screen.getByLabelText(/Consumidores que você conhece/), "Faturamento | grande | nota");
+    await user.click(screen.getByRole("button", { name: "Salvar consumidores" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/projects/7/inputs", expect.objectContaining({
+      body: JSON.stringify({ consumers: [{ name: "Faturamento", note: "nota", size: "grande" }], period: "" }) })));
+  });
+
+  it("does not show the database choice below the limit", async () => {
+    api();
+    await open();
+    await screen.findByText(/Regras com história/);
+    expect(screen.queryByText("Estratégia do banco")).toBeNull();
+  });
+
+  it("lets the architect record the choice with a reason", async () => {
+    const fetch = api((url, init) => url === "/api/projects" ? Response.json([offered])
+      : url.endsWith("/strategy") ? Response.json(chosen) : undefined);
+    const user = await open(architect);
+    expect(await screen.findByText(/3 aplicações usam o banco \(limite 2\)/)).toBeTruthy();
+    const record = screen.getByRole("button", { name: "Registrar a escolha" }) as HTMLButtonElement;
+    expect(record.disabled).toBe(true);
+    await user.click(screen.getByLabelText("Migrar o banco"));
+    await user.type(screen.getByLabelText("Justificativa"), "Menos risco");
+    await user.click(record);
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/projects/7/strategy", expect.objectContaining({
+      method: "PUT", body: JSON.stringify({ choice: "migrate", reason: "Menos risco" }) })));
+    expect(await screen.findByText(/Escolha registrada: manter o banco \(beto\)/)).toBeTruthy();
+  });
+
+  it("shows who confirmed and lets the other approver confirm", async () => {
+    const fetch = api((url) => url === "/api/projects" ? Response.json([chosen])
+      : url.endsWith("/strategy/confirm") ? Response.json(chosen) : undefined);
+    const user = await open(lead);
+    expect(await screen.findByText(/Arquiteto: confirmou \(beto\)/)).toBeTruthy();
+    expect(screen.getByText(/Tech Lead: pendente/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Confirmar a escolha" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/projects/7/strategy/confirm", expect.objectContaining({ method: "POST" })));
+  });
+
+  it("lets the manager read the choice but not change it, and offers the registry tab when keeping", async () => {
+    api((url) => url === "/api/projects" ? Response.json([{ ...chosen, strategy: { ...chosen.strategy, registry_version: 1 } }]) : undefined);
+    await open(manager);
+    expect(await screen.findByText(/Tech Lead: pendente/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Registrar a escolha" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirmar a escolha" })).toBeNull();
+    expect(screen.getByLabelText("Justificativa").matches(":disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "BANCOS-MANTIDOS.md" })).toBeTruthy();
   });
 });

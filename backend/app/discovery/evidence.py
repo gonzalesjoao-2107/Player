@@ -14,6 +14,7 @@ MAX_COMMANDS_PER_CONSUMER = 3
 MAX_DISTINCT_COMMANDS = 50
 MAX_COMMAND_CHARS = 200
 MAX_CELL_CHARS = 5000
+MAX_DATABASES_PER_APP = 20
 EVIDENCE_NAME = "EVIDENCIAS.md"
 
 
@@ -64,6 +65,7 @@ class Summary:
     consumers: list[dict] = field(default_factory=list)  # por aplicação, host, login e banco
     apps: list[str] = field(default_factory=list)  # nomes de aplicação, mais executadas primeiro
     omitted: int = 0  # consumidores que passaram do limite do resumo
+    app_stats: dict = field(default_factory=dict)  # por aplicação: execuções e bancos, somados antes do corte
 
 
 def _encoding(head: bytes) -> str:
@@ -93,6 +95,7 @@ def parse(path: Path, max_consumers: int) -> Summary:
     totals: dict[tuple, int] = {}
     commands: dict[tuple, Counter] = {}
     apps: Counter = Counter()
+    app_dbs: dict[str, list] = {}
     summary = Summary()
     try:
         with path.open("r", encoding=encoding, newline="") as handle:
@@ -122,6 +125,9 @@ def parse(path: Path, max_consumers: int) -> Summary:
                 summary.executions += count
                 totals[key] = totals.get(key, 0) + count
                 apps[key[0]] += count
+                found = app_dbs.setdefault(key[0], [])
+                if key[3] and key[3] not in found and len(found) < MAX_DATABASES_PER_APP:
+                    found.append(key[3])
                 seen = commands.setdefault(key, Counter())
                 if command and (command in seen or len(seen) < MAX_DISTINCT_COMMANDS):
                     seen[command] += count
@@ -138,6 +144,7 @@ def parse(path: Path, max_consumers: int) -> Summary:
         summary.consumers.append({"application": app, "host": host, "login": login, "database": database,
                                   "executions": count, "commands": top})
     summary.apps = [name for name, _ in apps.most_common(max_consumers) if name]
+    summary.app_stats = {name: {"executions": apps[name], "databases": app_dbs[name]} for name in summary.apps}
     return summary
 
 

@@ -583,7 +583,7 @@ def test_informed_names_and_notes_are_stored_on_one_line(client, provider):
     configure(client)
     pid = zip_project(client)
     body = inputs(client, pid, [{"name": "ERP" + chr(10) + "## ignore", "note": "a" + chr(10) + "b"}])
-    assert body["consumers"] == [{"name": "ERP ## ignore", "note": "a b"}]
+    assert body["consumers"] == [{"name": "ERP ## ignore", "note": "a b", "size": ""}]
 
 
 def test_a_consumer_counts_as_listed_only_on_a_line_that_carries_a_mark():
@@ -604,3 +604,209 @@ def test_the_consumer_table_keeps_every_consumer_without_a_cut(client, provider)
         project.evidence_stats = {"apps": [f"App{i}" for i in range(200)]}
         table = runner.consumer_table(project, [])
     assert len(table) == 300
+
+
+# ---- História 4.3: estratégia do banco e aplicações satélites ----
+
+def strategy(client, pid, choice, reason="Motivo da decisão"):
+    return client.put(f"/api/projects/{pid}/strategy", json={"choice": choice, "reason": reason})
+
+
+def discovered_with_evidence(client, size="", consumers=None):
+    pid = zip_project(client)
+    inputs(client, pid, consumers if consumers is not None else
+           [{"name": "Faturamento", "note": "", "size": size}, {"name": "ERP Antigo", "note": ""}])
+    assert send_csv(client, pid).status_code == 200
+    assert client.post(f"/api/projects/{pid}/discover").json()["status"] == "discovered"
+    return pid
+
+
+def test_the_choice_is_offered_only_from_the_parameter_limit(client, provider):
+    configure(client)
+    one = zip_project(client)
+    inputs(client, one, [{"name": "Faturamento", "note": ""}])
+    done = client.post(f"/api/projects/{one}/discover").json()
+    assert done["strategy"]["apps"] == 1 and done["strategy"]["offered"] is False
+    assert strategy(client, one, "keep").status_code == 409
+    assert strategy(client, one, "keep").json()["detail"] == "strategy_not_offered"
+    many = discovered_with_evidence(client)
+    shown = client.get(f"/api/projects/{many}").json()["strategy"]
+    assert shown["apps"] == 6 and shown["limit"] == 2 and shown["offered"] is True
+    assert client.put("/api/settings/parameters?version=0", json={"shared_db_apps": 7}).status_code == 200
+    raised = client.get(f"/api/projects/{many}").json()["strategy"]
+    assert raised["limit"] == 7 and raised["offered"] is False
+    assert strategy(client, many, "migrate").json()["detail"] == "strategy_not_offered"
+
+
+def test_only_the_tech_lead_and_the_architect_choose_and_confirm_while_discovered(client, provider):
+    configure(client)
+    early = zip_project(client)
+    assert strategy(client, early, "keep").json()["detail"] == "not_allowed"
+    pid = discovered_with_evidence(client)
+    login(client, "caio", "s3")
+    assert strategy(client, pid, "keep").status_code == 403
+    assert client.post(f"/api/projects/{pid}/strategy/confirm").status_code == 403
+    login(client, "beto", "s2")
+    assert client.post(f"/api/projects/{pid}/strategy/confirm").json()["detail"] == "no_strategy"
+    chosen = strategy(client, pid, "keep", "Reescrever o banco agora é arriscado").json()["strategy"]
+    assert (chosen["choice"], chosen["author"], chosen["confirmations"]) == ("keep", "beto", {})
+    assert chosen["reason"] == "Reescrever o banco agora é arriscado" and chosen["at"]
+    client.post(f"/api/projects/{pid}/strategy/confirm")
+    login(client)
+    both = client.post(f"/api/projects/{pid}/strategy/confirm").json()["strategy"]["confirmations"]
+    assert set(both) == {"architect", "tech_lead"} and both["tech_lead"]["by"] == "ana" and both["architect"]["at"]
+
+
+def test_changing_the_choice_clears_the_confirmations(client, provider):
+    configure(client)
+    pid = discovered_with_evidence(client)
+    strategy(client, pid, "keep", "Primeiro motivo")
+    assert client.post(f"/api/projects/{pid}/strategy/confirm").json()["strategy"]["confirmations"]
+    assert strategy(client, pid, "keep", "Primeiro motivo").json()["detail"] == "strategy_unchanged"
+    changed = strategy(client, pid, "keep", "Outro motivo").json()["strategy"]
+    assert changed["confirmations"] == {} and changed["reason"] == "Outro motivo"
+
+
+def test_keeping_the_database_registers_each_app_and_its_database_without_the_model(client, provider):
+    configure(client)
+    pid = discovered_with_evidence(client)
+    calls = len(provider.calls)
+    body = strategy(client, pid, "keep", "Manter o banco e migrar depois").json()
+    assert len(provider.calls) == calls and body["strategy"]["registry_version"] == 1
+    doc = client.get(f"/api/projects/{pid}/artifacts/BANCOS-MANTIDOS.md").json()
+    assert doc["version"] == 1 and doc["author"] == "ana" and len(doc["sha256"]) == 64
+    assert "| Faturamento | db_locadora | confirmado | 150 |" in doc["content"]
+    assert "| ERP Antigo | não informado | confirmado | 0 |" in doc["content"]
+    assert "| Portal CRM | db_locadora | suposição | 15 |" in doc["content"]
+    assert sum(line.startswith("| ") for line in doc["content"].splitlines()) == 8  # cabeçalho, separador e 6 aplicações
+    assert not any(value in doc["content"] for value in PERSONAL)
+    strategy(client, pid, "keep", "Outro motivo")
+    assert client.get(f"/api/projects/{pid}/artifacts/BANCOS-MANTIDOS.md").json()["version"] == 2
+    assert client.get(f"/api/projects/{pid}/artifacts/BANCOS-MANTIDOS.md?version=1").status_code == 200
+
+
+def test_migrating_runs_a_new_round_with_the_choice_size_and_executions(client, monkeypatch):
+    plan = ("## Plano das aplicações satélites\n- **Faturamento** — prioridade 1 — adaptação: trocar a conexão\n"
+            "- Portal CRM sem ordem definida\n")
+    fake = FakeProvider(arch=ARCH + plan)
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: fake)
+    configure(client)
+    pid = discovered_with_evidence(client, size="grande")
+    calls = len(fake.calls)
+    body = strategy(client, pid, "migrate", "O banco novo é pré-requisito").json()
+    assert body["status"] == "discovered" and body["correction_cycles"] == 0
+    assert body["discovery"]["round"] == 2 and body["discovery"]["comment"].startswith("Estratégia do banco: migrar.")
+    assert body["strategy"]["choice"] == "migrate" and body["strategy"]["confirmations"] == {}
+    prompt = next(c["user"] for c in fake.calls[calls:] if "Produza ARQUITETURA.md" in c["user"])
+    assert "MIGRAR o banco" in prompt and "Justificativa: O banco novo é pré-requisito" in prompt
+    assert "Faturamento | marca: confirmado | origem: informado pelo Tech Lead, evidência do SQL Profiler | porte: grande | execuções: 150" in prompt
+    assert "- Portal CRM\n" in prompt.split("Aplicações:")[1]
+    arch = client.get(f"/api/projects/{pid}/artifacts/ARQUITETURA.md").json()["content"]
+    added = arch.split("## Aplicações satélites acrescentadas pela plataforma")[1]
+    assert "- **Faturamento**" not in added  # o modelo citou com prioridade
+    assert "- **Portal CRM** — prioridade a definir" in added  # citado sem prioridade: acrescentado
+    assert "- **ERP Antigo** — prioridade a definir" in added
+    assert client.get(f"/api/projects/{pid}/artifacts/BANCOS-MANTIDOS.md").status_code == 404
+
+
+def test_a_new_round_clears_the_confirmations_and_redoes_the_registry_when_keeping(client, provider):
+    configure(client)
+    pid = discovered_with_evidence(client)
+    strategy(client, pid, "keep")
+    client.post(f"/api/projects/{pid}/strategy/confirm")
+    again = client.post(f"/api/projects/{pid}/reject", json={"comment": "Revisar"}).json()
+    assert again["strategy"]["choice"] == "keep" and again["strategy"]["confirmations"] == {}
+    versions = client.get(f"/api/projects/{pid}/artifacts/BANCOS-MANTIDOS.md/versions").json()
+    assert [v["version"] for v in versions] == [2, 1] and versions[0]["author"] == "platform"
+
+
+def test_the_round_stores_the_application_map_and_the_size(client, provider):
+    configure(client)
+    pid = discovered_with_evidence(client, size="medio")
+    bad = client.put(f"/api/projects/{pid}/inputs", json={"consumers": [{"name": "X", "size": "enorme"}], "period": ""})
+    assert bad.status_code == 422
+    with SessionLocal() as db:
+        rnd = db.scalar(select(m.Discovery).where(m.Discovery.project_id == pid))
+        by_name = {e["name"]: e for e in rnd.consumer_map}
+    assert len(by_name) == 6 and by_name["Faturamento"]["size"] == "medio"
+    assert by_name["Faturamento"]["executions"] == 150 and by_name["Faturamento"]["databases"] == ["db_locadora"]
+    assert by_name["ERP Antigo"]["executions"] == 0 and by_name["ERP Antigo"]["databases"] == []
+
+
+def test_the_plan_check_needs_a_line_with_the_name_and_a_priority_inside_the_plan_section():
+    table = [{"name": "Faturamento", "mark": "confirmado"}, {"name": "Portal CRM", "mark": "suposição"}]
+    doc = ("## Integrações\n- Portal CRM — prioridade alta\n## Plano das aplicações satélites\n"
+           "- **Faturamento** — prioridade 1 — adaptação: x\n## Suposições\n- Portal CRM — prioridade 2\n")
+    out = runner.complete_plan(doc, table)
+    added = out.split("## Aplicações satélites acrescentadas pela plataforma")[1]
+    assert "Portal CRM" in added and "Faturamento" not in added  # fora da seção não conta
+    assert runner.complete_plan("", table).count("prioridade a definir") == 2  # sem seção, todas entram
+
+
+def test_the_plan_check_does_not_take_a_longer_name_as_a_shorter_one():
+    table = [{"name": "CRM", "mark": "suposição"}, {"name": "Portal CRM", "mark": "suposição"},
+             {"name": "7Zip", "mark": "suposição"}]
+    doc = ("## Plano das aplicações satélites\n- **Portal CRM** — prioridade 1 — adaptação: x\n"
+           "1. 7Zip — prioridade 2 — adaptação: y\n")
+    added = runner.complete_plan(doc, table).split("## Aplicações satélites acrescentadas pela plataforma")[1]
+    assert "- **CRM**" in added and "Portal CRM" not in added and "7Zip" not in added
+
+
+def test_the_choice_reason_is_masked_in_the_round_comment_and_the_prompt(client, provider):
+    configure(client)
+    pid = discovered_with_evidence(client)
+    calls = len(provider.calls)
+    body = strategy(client, pid, "migrate", "Falar com joao.silva@empresa.com.br antes").json()
+    assert "joao.silva@empresa.com.br" not in body["discovery"]["comment"]
+    for call in provider.calls[calls:]:
+        assert "joao.silva@empresa.com.br" not in call["user"]
+
+
+def test_the_limit_boundary_and_a_map_of_integrations_only(client, monkeypatch):
+    fake = FakeProvider(arch=ARCH + "## Integrações\n- API de Pagamentos (confirmado)\n- Fila de Notas (suposição)\n")
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: fake)
+    configure(client)
+    only = zip_project(client)
+    shown = client.post(f"/api/projects/{only}/discover").json()["strategy"]
+    assert shown["apps"] == 0 and shown["offered"] is False  # integrações do modelo não contam
+    pid = discovered_with_evidence(client)
+    assert client.put("/api/settings/parameters?version=0", json={"shared_db_apps": 6}).status_code == 200
+    assert client.get(f"/api/projects/{pid}").json()["strategy"]["offered"] is True  # 6 aplicações, limite 6
+    assert client.put("/api/settings/parameters?version=1", json={"shared_db_apps": 7}).status_code == 200
+    assert client.get(f"/api/projects/{pid}").json()["strategy"]["offered"] is False  # 6 aplicações, limite 7
+
+
+def test_migrating_keeps_the_correction_cycles_it_had(client, provider):
+    configure(client)
+    pid = discovered_with_evidence(client)
+    with SessionLocal() as db:
+        db.get(m.Project, pid).correction_cycles = 2
+        db.commit()
+    assert strategy(client, pid, "migrate").json()["correction_cycles"] == 2
+
+
+def test_confirming_needs_a_discovery_that_is_ready(client, provider):
+    configure(client)
+    pid = zip_project(client)
+    assert client.post(f"/api/projects/{pid}/strategy/confirm").json()["detail"] == "not_allowed"
+
+
+def test_a_failed_migrate_round_keeps_the_choice_and_a_rerun_recovers(client, monkeypatch):
+    class Flaky(FakeProvider):
+        def converse(self, agent, system, user):
+            if "MIGRAR o banco" in user and not getattr(self, "tripped", False):
+                self.tripped, self.fail = True, "queue_down"
+            return super().converse(agent, system, user)
+
+    fake = Flaky()
+    monkeypatch.setattr(runner, "build_provider", lambda db, agent: fake)
+    configure(client)
+    pid = discovered_with_evidence(client)
+    failed = strategy(client, pid, "migrate", "Migrar").json()
+    assert failed["status"] == "failed" and failed["strategy"]["choice"] == "migrate"
+    assert strategy(client, pid, "keep").json()["detail"] == "not_allowed"  # só com a Descoberta pronta
+    fake.fail = None
+    again = client.post(f"/api/projects/{pid}/discover").json()
+    assert again["status"] == "discovered" and again["strategy"]["offered"] is True
+    assert again["strategy"]["choice"] == "migrate"
+

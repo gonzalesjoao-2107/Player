@@ -91,3 +91,12 @@ def test_error_line_is_the_physical_line_even_with_a_multiline_cell(tmp_path):
     with pytest.raises(evidence.EvidenceError) as caught:
         evidence.parse(write(tmp_path, content), 200)
     assert caught.value.code == "evidence_count" and caught.value.detail == "4"
+
+
+def test_app_stats_add_every_row_of_the_app_even_when_the_summary_cuts_tuples(tmp_path):
+    rows = ("A,h1,u1,db1,SELECT 1,10\nA,h2,u2,db2,SELECT 1,20\nA,h3,u3,db1,SELECT 1,5\n"
+            "B,h1,u1,db9,SELECT 1,1\n")
+    result = evidence.parse(write(tmp_path, HEADER + rows), 2)  # o resumo guarda só 2 das 4 tuplas
+    assert len(result.consumers) == 2 and result.omitted == 2
+    assert result.app_stats["A"] == {"executions": 35, "databases": ["db1", "db2"]}
+    assert result.app_stats["B"] == {"executions": 1, "databases": ["db9"]}

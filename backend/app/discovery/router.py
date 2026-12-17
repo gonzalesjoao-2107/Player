@@ -12,12 +12,13 @@ from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
 from app.configuration.router import SettingsRoute, current
+from app.configuration.schemas import Parameters
 from app.db import get_db
 from app.discovery import crypto, evidence, ingest, runner
 from app.discovery import models as m
 from app.discovery.store import ArtifactStore, LocalArtifactStore
 from app.identity.deps import require_roles
-from app.identity.models import Role, User
+from app.identity.models import Role, User, utcnow
 
 router = APIRouter(prefix="/api/projects", tags=["discovery"], route_class=SettingsRoute)
 Db = Annotated[Session, Depends(get_db)]
@@ -26,7 +27,7 @@ Approver = Annotated[User, Depends(require_roles(Role.TECH_LEAD, Role.ARCHITECT)
 Viewer = Annotated[User, Depends(require_roles(Role.TECH_LEAD, Role.ARCHITECT, Role.MANAGER))]
 ARTIFACTS = (runner.ARCH, runner.STORIES)
 ArtifactName = Literal["ARQUITETURA.md", "HISTORIAS.md"]
-ReadName = Literal["ARQUITETURA.md", "HISTORIAS.md", "EVIDENCIAS.md"]
+ReadName = Literal["ARQUITETURA.md", "HISTORIAS.md", "EVIDENCIAS.md", "BANCOS-MANTIDOS.md"]
 
 
 def get_store() -> ArtifactStore:
@@ -63,11 +64,17 @@ class ProjectIn(Strict):
 class ConsumerIn(Strict):
     name: str = Field(min_length=1, max_length=120)
     note: str = Field("", max_length=300)
+    size: Literal["", "pequeno", "medio", "grande"] = ""
 
 
 class InputsIn(Strict):
     consumers: list[ConsumerIn] = Field(max_length=100)
     period: str = Field("", max_length=200)
+
+
+class StrategyIn(Strict):
+    choice: Literal["keep", "migrate"]
+    reason: str = Field(min_length=1, max_length=1000)
 
 
 class RejectIn(Strict):
@@ -107,9 +114,27 @@ def evidence_info(db: Session, p: m.Project) -> dict | None:
         k: p.evidence_stats.get(k) for k in ("rows", "executions", "consumers", "omitted")}}
 
 
+def shared_limit(db: Session) -> int:
+    row = current(db, "parameters")
+    return (Parameters.model_validate(row.value) if row else Parameters()).shared_db_apps
+
+
+def strategy_info(db: Session, p: m.Project) -> dict:
+    """Escolha do banco (INV-21): oferecida quando as aplicações do mapa chegam ao limite dos parâmetros."""
+    rnd = last_round(db, p.id)
+    apps, limit = len(rnd.consumer_map or []) if rnd else 0, shared_limit(db)
+    saved = p.db_strategy or {}
+    registry = runner.latest(db, p.id, runner.REGISTRY)
+    return {"offered": apps >= limit, "limit": limit, "apps": apps, "choice": saved.get("choice"),
+            "reason": saved.get("reason", ""), "author": saved.get("author"), "at": saved.get("at"),
+            "confirmations": saved.get("confirmations", {}),
+            "registry_version": registry.version if registry and saved.get("choice") == "keep" else None}
+
+
 def summary(db: Session, p: m.Project) -> dict:
     rnd = last_round(db, p.id)
     return {
+        "strategy": strategy_info(db, p),
         "id": p.id, "name": p.name, "source_kind": p.source_kind, "repo_url": p.repo_url, "branch": p.branch,
         "has_token": p.token_enc is not None, "volumetry": p.volumetry, "status": p.status,
         "consumers": p.consumers or [], "evidence_period": p.evidence_period,
@@ -204,7 +229,7 @@ def set_inputs(project_id: int, body: InputsIn, db: Db, user: Lead):
     unique: dict[str, dict] = {}
     for item in body.consumers:
         name, note = " ".join(item.name.split()), " ".join(item.note.split())
-        unique.setdefault(name.casefold(), {"name": name, "note": note})
+        unique.setdefault(name.casefold(), {"name": name, "note": note, "size": item.size})
     project.consumers, project.evidence_period = list(unique.values()), body.period
     db.commit()
     return summary(db, project)
@@ -245,7 +270,8 @@ async def add_evidence(project_id: int, request: Request, db: Db, store: Store, 
         db.rollback()
         raise HTTPException(409, "stale") from exc
     project.evidence_stats = {"rows": result.rows, "executions": result.executions, "omitted": result.omitted,
-                              "consumers": len(result.consumers) + result.omitted, "apps": result.apps}
+                              "consumers": len(result.consumers) + result.omitted, "apps": result.apps,
+                              "app_stats": result.app_stats}  # execuções e bancos por aplicação (4.3)
     try:
         db.commit()
     except IntegrityError as exc:  # outro envio gravou a mesma versão primeiro
@@ -261,6 +287,8 @@ def start_round(db: Session, store: ArtifactStore, project: m.Project, comment: 
     rnd = m.Discovery(project_id=project.id, round=(previous.round if previous else 0) + 1, comment=comment,
                       agent_version=agent.version, parameters_version=params.version if params else 0)
     project.status = m.DISCOVERING
+    if project.db_strategy:  # a rodada nova muda o documento: as confirmações valem só para a versão que viram (INV-22)
+        project.db_strategy = {**project.db_strategy, "confirmations": {}}
     db.add(rnd)
     try:
         db.commit()
@@ -296,6 +324,52 @@ def reject(project_id: int, body: RejectIn, db: Db, store: Store, user: Approver
         raise HTTPException(409, "not_allowed")
     # Rejeitar a Descoberta não soma ciclo de correção (INV-31).
     start_round(db, store, project, body.comment)
+    return summary(db, project)
+
+
+@router.put("/{project_id}/strategy")
+def set_strategy(project_id: int, body: StrategyIn, db: Db, store: Store, user: Approver):
+    """Manter ou migrar o banco (E04-REQ-13). Manter grava o registro sem modelo; migrar roda a Descoberta de novo."""
+    project = project_or_404(db, project_id)
+    if project.status != m.DISCOVERED:
+        raise HTTPException(409, "not_allowed")
+    if not strategy_info(db, project)["offered"]:
+        raise HTTPException(409, "strategy_not_offered")
+    reason = " ".join(body.reason.split())
+    saved = project.db_strategy or {}
+    if saved.get("choice") == body.choice and saved.get("reason") == reason:
+        raise HTTPException(409, "strategy_unchanged")
+    project.db_strategy = {"choice": body.choice, "reason": reason, "author": user.username,
+                           "at": utcnow().isoformat(timespec="seconds"), "confirmations": {}}
+    rnd = last_round(db, project.id)
+    if body.choice == "migrate":
+        # A rodada da escolha não soma ciclo de correção, como a rejeição (INV-31).
+        # O comentário vai ao prompt: a justificativa passa pela mesma máscara do restante (AD-12).
+        start_round(db, store, project, f"Estratégia do banco: migrar. {runner.mask_name(reason)}")
+        return summary(db, project)
+    try:
+        runner.save_artifact(db, store, project.id, runner.REGISTRY,
+                             runner.render_registry(project, rnd.consumer_map or []), user.username, rnd.id, commit=False)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "stale") from exc
+    return summary(db, project)
+
+
+@router.post("/{project_id}/strategy/confirm")
+def confirm_strategy(project_id: int, db: Db, user: Approver):
+    """Cada aprovador confirma a escolha (INV-22); o bloqueio da aprovação sem as duas é do E03."""
+    project = project_or_404(db, project_id)
+    if project.status != m.DISCOVERED:
+        raise HTTPException(409, "not_allowed")
+    saved = project.db_strategy
+    if not saved or not saved.get("choice"):
+        raise HTTPException(409, "no_strategy")
+    confirmations = {**saved.get("confirmations", {}),
+                     user.role: {"by": user.username, "at": utcnow().isoformat(timespec="seconds")}}
+    project.db_strategy = {**saved, "confirmations": confirmations}
+    db.commit()
     return summary(db, project)
 
 
