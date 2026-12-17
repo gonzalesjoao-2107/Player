@@ -93,10 +93,10 @@ def previous_context(db: Session, store: ArtifactStore, project: m.Project, disc
     ).order_by(m.Discovery.round)).all()
     if discovery.comment:
         parts = ["Esta é uma nova rodada. Responda ao comentário do aprovador sem perder o que já estava certo.",
-                 f"Comentário do aprovador: {discovery.comment}"]
+                 f"Comentário do aprovador: {mask_name(discovery.comment)}"]
     else:
         parts = ["Esta é uma nova tentativa depois de uma rodada que não terminou. Refaça os documentos."]
-    parts += [f"Comentário anterior (rodada {r.round}): {r.comment}" for r in rounds if r.comment]
+    parts += [f"Comentário anterior (rodada {r.round}): {mask_name(r.comment)}" for r in rounds if r.comment]
     for name in (ARCH, STORIES):
         version = latest(db, project.id, name)
         if version:
@@ -106,7 +106,7 @@ def previous_context(db: Session, store: ArtifactStore, project: m.Project, disc
 
 def volumetry_text(project: m.Project) -> str:
     if project.volumetry:
-        return "Volumetria informada pelo Tech Lead (use na escolha do banco alvo): " + str(project.volumetry)
+        return "Volumetria informada pelo Tech Lead (use na escolha do banco alvo): " + mask_name(str(project.volumetry))
     return ("O Tech Lead não informou a volumetria. Estime-a a partir do código e marque a estimativa "
             "como suposição.")
 
