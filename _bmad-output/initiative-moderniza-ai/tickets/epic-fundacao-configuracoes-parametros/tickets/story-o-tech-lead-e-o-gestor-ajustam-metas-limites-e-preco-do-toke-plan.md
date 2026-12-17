@@ -3,7 +3,7 @@ title: 'História 1.3 — Tech Lead e Gestor ajustam metas, limites e preço do 
 type: feature
 ticket: '3'
 created: '2026-12-15'
-status: built
+status: done
 baseline_revision: '745fbdcb2c48cb68f112b021cbc1cf8823ff50ee'
 route: oneshot
 route_source: auto
